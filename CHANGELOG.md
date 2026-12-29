@@ -1,0 +1,21 @@
+# Changelog
+
+## 2.3.0
+- New name: qichu_edit (before: AvazHub). Saved comps, favourites and settings move over by themselves
+- New original background video
+
+## 2.2.0
+- One installer for all users of the computer, in English, Russian and Uzbek
+
+## 2.1
+- Volume and fades for Music and SFX
+- Gradient design and a new font
+
+## 2.0
+- Every After Effects command checked in After Effects 2022
+- Glass works with the Legacy expression engine and follows scale and rotation
+- Flow is exact for every curve; Bounce no longer replaces existing expressions
+- Saving a comp keeps layered files linked and copies the rest
+
+## 1.0
+- First version

@@ -1,0 +1,7 @@
+* text=auto
+*.webm binary
+*.wav binary
+*.woff2 binary
+*.ico binary
+*.bmp binary
+*.png binary

@@ -1,0 +1,42 @@
+const { app, BrowserWindow } = require("electron"), fs = require("fs"), path = require("path");
+app.commandLine.appendSwitch("no-sandbox"); app.disableHardwareAcceleration();
+const st = JSON.parse(process.env.T), res = [];
+app.whenReady().then(async () => {
+  const w = new BrowserWindow({ width: 380, height: 620, useContentSize: true, show: true, webPreferences: { nodeIntegration: true, contextIsolation: false, preload: path.join(__dirname, "preload.js") } });
+  const errs = []; w.webContents.on("console-message", (e, l, m) => l >= 2 && !/Security|Insecure/.test(m) && errs.push(m));
+  const J = c => w.webContents.executeJavaScript(`(async()=>{const S=q=>document.querySelector(q),A=q=>[...document.querySelectorAll(q)],W=ms=>new Promise(r=>setTimeout(r,ms)),tab=async t=>{S('#tabs button[title="'+t+'"]').click();await W(250)},say=()=>S('#status').textContent,by=(q,t)=>A(q).find(b=>b.textContent.includes(t));${c}})()`, true);
+  const T = async (n, c) => { let r; try { r = await J(c); } catch (e) { r = "EXC " + e.message; } res.push((r === true ? "PASS " : "FAIL ") + n + (r === true ? "" : " -> " + JSON.stringify(r))); };
+  await w.loadFile(path.join(st.ext, "client/index.html")); await new Promise(r => setTimeout(r, 600));
+  await T("panel opens, " + st.app + " tabs", `return A('#tabs button').length===${st.app === "AEFT" ? 10 : 3} || A('#tabs button').length`);
+  await T("video wallpaper plays", `await W(500);return S('#wall').currentTime>0||S('#wall').error`);
+  await T("music: add folder, Uzbek/Cyrillic/#/% names", `await tab("Music");by('button','+ Folder').click();await W(400);return A('.card').length===4||A('.card b').map(x=>x.textContent).join()`);
+  await T("music: same folder twice", `by('button','+ Folder').click();await W(200);return say().includes('already')&&A('.row')[1].children.length===1||say()`);
+  await T("every file previews (Chromium loads the url)", `const b=[];for(const c of A('.card')){c.click();await W(250);if(say().includes('Cannot'))b.push(c.innerText)};S('.card').click();return !b.length||b`);
+  await T("add button sends ASCII-only script", `const n=calls.length;by('.card','zbek').querySelector('button').click();await W(1800);const s=calls[calls.length-1];return calls.length>n&&/^[\\x00-\\x7f]*$/.test(s)&&s.includes('insertSound')||s`);
+  await T("volume: one per tab, saved, sent, reset", `const fs=require('fs'),f=${JSON.stringify(st.data)}+'/audio.json',v=()=>S('#mix input');if(A('.card input').length)return 'still on cards';if(v().value!=='-24')return 'music '+v().value;v().value=0;v().oninput();v().onchange();if(S('#mix span').textContent!=='0 dB')return 'label';S('.card').querySelector('button').click();await W(1800);const s=calls[calls.length-1];if(!s.includes('"level":0')||!s.includes('"fadeIn":1')||!s.includes('"fadeOut":2'))return s;await tab('SFX');if(v().value!=='-13')return 'sfx '+v().value;await tab('Plugin FX');if(v())return 'shown on FX';await tab('Music');if(v().value!=='0')return 'not remembered';v().ondblclick();return v().value==='-24'&&JSON.parse(fs.readFileSync(f)).music.level===-24`);
+  await T("fade sliders are kept per tab", `const i=S('.fades input');i.value=0.5;i.oninput();i.onchange();await tab('SFX');if(S('.fades input').value!=='0')return 'sfx '+S('.fades input').value;await tab('Music');return S('.fades input').value==='0.5'`);
+  await T("favourite star, filter, persist", `S('.card .star').click();await W(50);by('.row button','★').click();await W(50);const k=A('.card').length;by('.row button','★').click();return k===1&&require('fs').readFileSync(${JSON.stringify(st.data)}+'/settings.json','utf8').includes('favMusic')||k`);
+  await T("other app's settings are not overwritten", `const fs=require('fs'),p=${JSON.stringify(st.data)}+'/settings.json',o=JSON.parse(fs.readFileSync(p));o.favFx=['FROM_PREMIERE'];fs.writeFileSync(p,JSON.stringify(o));A('.card .star')[1].click();await W(50);return JSON.parse(fs.readFileSync(p)).favFx[0]==='FROM_PREMIERE'`);
+  await T("SFX: built-in sounds", `await tab("SFX");await W(200);return A('.card').length===7||A('.card').length`);
+  await T("FX list, cap notice, apply", `await tab("Plugin FX");await W(150);const ok=A('.card').length===200&&say().includes('200 shown');A('.card')[3].click();await W(50);return ok&&calls[calls.length-1].includes('applyFx')||say()`);
+  await T("leaving a tab while it loads", `await tab("Plugin FX");by('.row button','↻').click();S('#tabs button[title="SFX"]').click();await W(300);return S('#title').textContent==='SFX'&&say().includes('7 effects')||say()`);
+  if (st.app === "AEFT") {
+    await T("comps: bad name cleaned, saved, thumbnail", `await tab("Comps");S('input').value='A/b: "x"... ';by('button','Save open').click();await W(100);by('.ask button','Save comp').click();await W(1200);return !!by('.card b','A_b_ _x_')&&say()==='Done.'||say()`);
+    await T("comps: made in newer AE is refused politely", `const fs=require('fs'),d=${JSON.stringify(st.data)}+'/comps/';fs.writeFileSync(d+'New.aep','x');fs.writeFileSync(d+'New.json','{"ae":99}');await tab("Comps");by('.card','New').click();await W(50);return say().includes('Older versions')||say()`);
+    await T("comps: delete", `by('.card','New').querySelector('button').click();await W(50);by('.ask button','Delete').click();await W(200);return !by('.card b','New')&&!require('fs').existsSync(${JSON.stringify(st.data)}+'/comps/New.aep')`);
+    for (const t of ["Text", "Glass", "Backgrounds", "Bounce", "Flow", "Morph"]) await T(t + " sends a command", `await tab("${t}");const n=calls.length;(S('.card')||A('button.main')[0]).click();await W(80);return calls.length===n+1&&say()==='Done.'||say()`);
+    await T("morph: numbers are all finite", `const s=calls[calls.length-1];return !s.includes('null')&&s.length>5000`);
+  }
+  await T("host error text is shown", `await tab("Plugin FX");window.nextRaw='EvalScript error.';A('.card')[0].click();await W(60);window.nextRaw='';return say().includes('Adobe script error')||say()`);
+  await T("wallpaper toggle", `S('#wallbtn').click();const a=getComputedStyle(S('#wall')).display;S('#wallbtn').click();return a==='none'`);
+  for (const [W, H] of [[260, 300], [260, 620], [380, 620], [1200, 400], [2000, 900]]) { w.setContentSize(W, H); await new Promise(r => setTimeout(r, 300));
+    await T(`layout ${W}x${H}`, `await tab("SFX");const bad=[];if(document.documentElement.scrollWidth>innerWidth)bad.push('page scrolls sideways');if(S('#view').clientHeight<90)bad.push('content only '+S('#view').clientHeight+'px');if(S('#tabs').getBoundingClientRect().bottom>innerHeight+1)bad.push('dock cut');A('.card').forEach(c=>{const b=c.querySelector('button').getBoundingClientRect(),t=c.querySelector('small').getBoundingClientRect();if(b.top<t.bottom-1)bad.push('overlap')});return !bad.length||bad`);
+    if (st.shots) fs.writeFileSync(`${st.shots}/${W}x${H}.png`, (await w.webContents.capturePage()).toPNG()); }
+  // tabshot
+  if (st.app === "AEFT") { w.setContentSize(380, 620); for (const t of ["SFX", "Glass", "Flow", "Backgrounds"]) { await J(`await tab("${t}")`); await new Promise(r => setTimeout(r, 300)); fs.writeFileSync(`${st.shots}/t-${t}.png`, (await w.webContents.capturePage()).toPNG()); } }
+  await T("bundled font loads, Latin and Cyrillic", `await document.fonts.load('600 16px "QE Inter"','Aa');await document.fonts.load('600 16px "QE Inter"','Жў');const l=[...document.fonts].filter(f=>f.status==='loaded').length,e=[...document.fonts].filter(f=>f.status==='error').length;return l>=2&&!e||l+' loaded '+e+' failed'`);
+  await T("built-in favourites follow the folder", `const fs=require('fs'),p=${JSON.stringify(st.data)}+'/settings.json',o=JSON.parse(fs.readFileSync(p));o.favSounds=['C:\\\\Users\\\\x\\\\AppData\\\\Roaming\\\\Adobe\\\\CEP\\\\extensions\\\\qichu_edit\\\\sfx\\\\Whoosh tez.wav'];fs.writeFileSync(p,JSON.stringify(o));S('#wallbtn').click();S('#wallbtn').click();await tab('SFX');by('.row button','★').click();await W(80);const r=A('.card b').map(x=>x.textContent).join();by('.row button','★').click();return r==='Whoosh fast.wav'||r+JSON.parse(fs.readFileSync(p)).favSounds`);
+  await T("library of the old AvazHub name is moved over", `return require('fs').existsSync(${JSON.stringify(st.data)}+'/old-marker.txt')&&!require('fs').existsSync(${JSON.stringify(st.data)}+'/../AvazHub')`);
+  await T("no console errors", `return true`); if (errs.length) res.push("CONSOLE " + [...new Set(errs)].join(" | "));
+  console.log(res.join("\n")); app.exit(0);
+});

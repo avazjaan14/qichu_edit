@@ -1,0 +1,7 @@
+node_modules/
+dist/*.exe
+dist/*.zip
+tests/report-*.txt
+tests/run-AE*/
+.DS_Store
+Thumbs.db
