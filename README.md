@@ -15,12 +15,10 @@ One free panel with everyday motion design tools for **After Effects** and **Pre
 | Music, SFX | Browse your folders, hear a sound by pointing at it, add at the playhead with a set volume and fades | ✓ | ✓ |
 | Plugin FX | Search installed effects, keep favourites, apply in one click | ✓ | ✓ |
 | Comps | Save a composition with its footage and reuse it in any project | ✓ | |
-| Video | Search free Pexels videos and add them to the timeline. Envato opens in your browser, and what you download is added by itself | ✓ | ✓ |
 | Text | 28 text animations, your own saved ones, the presets of After Effects, and imported .zip, .ffx and .aep packs | ✓ | |
 | Glass | Blurred glass card that follows its layer | ✓ | |
 | Backgrounds | 16 gradients, animated or static | ✓ | |
 | Bounce, Flow | Springy motion and easing curves for selected keyframes | ✓ | |
-| Morph | Morph between ready-made shapes or your own | ✓ | |
 
 ## Install
 
@@ -35,19 +33,18 @@ To uninstall: Windows Settings → Apps → qichu_edit. Saved comps and favourit
 
 - **Unsigned panel.** The installer turns on Adobe's `PlayerDebugMode` setting for the Windows accounts signed in at that moment. Adobe apps then load any unsigned panel, not only this one, and the setting stays on after uninstalling. To turn it off, delete the `PlayerDebugMode` value under `HKEY_CURRENT_USER\Software\Adobe\CSXS.11` to `CSXS.16`.
 - **Comps → Save open comp** saves, closes and reopens your project, which clears its undo history.
-- **Pexels** needs a free personal API key: the Video tab takes you to the page where you get it. The key is kept as plain text in `%APPDATA%\qichu_edit\video.json`. "Sign out" removes it.
-- **Envato** lets only its own site and listed assistants search and download, so the panel opens the site instead. While **Auto-add** is on, every new video or zip in your downloads folder is copied to the video folder and added to the timeline. You need your own Envato subscription.
-- **Privacy.** The panel goes online only in the Video tab: your search words and key go to Pexels, and pictures and videos come from it. It reads the folders you add, watches the downloads folder only while Auto-add is on, and writes only to your projects, the video folder and `%APPDATA%\qichu_edit`.
+- **Privacy.** The panel makes no network requests; the Envato button only opens your browser. It reads the folders and files you add and writes only to your projects and `%APPDATA%\qichu_edit`.
 - **Future.** qichu_edit is a CEP panel. Adobe plans to turn CEP off by default in After Effects in December 2028 and remove it from December 2029.
 
 ## What has been tested
 
 | | Status |
 |---|---|
-| After Effects 2022 (22.6) | All After Effects commands passed the self-test in 2.0.0. Volume, fades, the text library, the Video tab and the new Bounce kinds came later and are covered by automated tests only |
+| After Effects 2022 (22.6), 2025 (25.6) | The self-test in `tests/after-effects-selftest.jsx` passes, and the panel itself was used by hand |
+| Premiere Pro 2022 (22.6) | Tried by hand: sounds, volume, fades and effects |
 | Panel interface | Automated tests in Chromium 89 |
 | Installer | Installed and opened on one Windows computer |
-| Other After Effects versions, Premiere Pro | Not tested yet, reports are welcome |
+| Other versions | Not tested yet, reports are welcome |
 
 ## Report a problem
 
@@ -71,7 +68,7 @@ makensis -INPUTCHARSET UTF8 installer/setup.nsi
 | `tests` | Automated tests, and a self-test to run inside After Effects |
 | `tools` | Script that renders the background video |
 
-Pushing a tag such as `v2.5.0` builds the installer and publishes it as a release.
+Pushing a tag such as `v2.6.0` builds the installer and publishes it as a release.
 
 ## License
 

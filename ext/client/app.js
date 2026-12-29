@@ -34,6 +34,8 @@ function load() {
   store.noWall = raw.noWall === undefined ? !!store.noWall : !!raw.noWall;
 }
 load();
+// 2.5 kept a Pexels key here; the Video tab is gone, so the key goes too
+try { if (fs) fs.unlinkSync(path.join(DATA, "video.json")); } catch (e) {}
 try { if (fs) ["comps", "text"].forEach(d => fs.mkdirSync(path.join(DATA, d), { recursive: true })); } catch (e) { setTimeout(() => status("Cannot create " + DATA + ": " + e.message, true)); }
 // After Effects and Premiere can be open together, so always change the newest copy on disk
 function change(fn) {
@@ -68,7 +70,7 @@ function status(msg, err) { const s = document.getElementById("status"); s.textC
 
 let busy = false, calls = 0;
 // commands that can safely run a second time
-const REPEAT = ["openPack", "listFx", "readText", "readShapes"];
+const REPEAT = ["openPack", "listFx", "readText"];
 const LOST = raw => raw === undefined || raw === null || raw === "" || raw === "undefined" || raw === "null";
 const HOST_FILE = EXT + "/host/host.jsx";
 // ASCII only: Cyrillic, Uzbek and emoji file names survive the trip into ExtendScript
@@ -375,215 +377,6 @@ function comps(view) {
   if (!files.length) view.append(el("div", { className: "hint", textContent: "No saved comps yet." }));
 }
 
-// ---------- Stock video ----------
-// Pexels has an open API with a free personal key. Envato lets only its own site and listed assistants search and download,
-// so there the site opens in the browser and the panel picks up the file that was downloaded.
-const VIDEO = DATA && path.join(DATA, "video.json");
-const HOME = env.USERPROFILE || env.HOME || "";
-let video = { key: "", dir: path ? path.join(HOME, "Videos", "qichu_edit") : "", downloads: path ? path.join(HOME, "Downloads") : "", site: "pexels", shape: "landscape", quality: 1080 };
-try { const raw = JSON.parse(fs.readFileSync(VIDEO, "utf8")); Object.keys(video).forEach(k => { if (typeof raw[k] === typeof video[k]) video[k] = raw[k]; }); } catch (e) {}
-function saveVideo() {
-  try { fs.writeFileSync(VIDEO + ".tmp", JSON.stringify(video)); fs.renameSync(VIDEO + ".tmp", VIDEO); }
-  catch (e) { status("Settings were not saved: " + e.message, true); }
-}
-const open = url => window.cep.util.openURLInDefaultBrowser(url);
-const PEXELS = "https://api.pexels.com/v1/videos/search";
-
-function get(url, headers, hops = 0) {
-  return new Promise((ok, no) => {
-    if (!/^https:/.test(url)) return no(new Error("Unsafe address."));
-    const req = nodeReq("https").get(url, { headers: Object.assign({ "User-Agent": "qichu_edit" }, headers), timeout: 30000 }, res => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) {
-        res.resume(); // the key is only for the API itself, never for the address it points to
-        return get(new URL(res.headers.location, url).href, {}, hops + 1).then(ok, no);
-      }
-      ok(res);
-    });
-    req.on("timeout", () => req.destroy(new Error("The site does not answer.")));
-    req.on("error", e => no(/ENOTFOUND|EAI_AGAIN|ENETUNREACH/.test(e.code) ? new Error("No internet connection.") : e));
-  });
-}
-async function pexels(query, page, key) {
-  const q = new URLSearchParams({ query, page, per_page: 24 });
-  if (video.shape !== "any") q.set("orientation", video.shape);
-  if (/[\u0400-\u04ff]/.test(query)) q.set("locale", "ru-RU");
-  const res = await get(PEXELS + "?" + q, { Authorization: key });
-  let text = "";
-  res.setEncoding("utf8");
-  for await (const part of res) text += part;
-  if (res.statusCode === 401 || res.statusCode === 403) throw Object.assign(new Error("Pexels did not accept this key."), { key: true });
-  if (res.statusCode === 429) throw new Error("The free Pexels limit is used up for now (200 searches an hour). Try again later.");
-  if (res.statusCode !== 200) throw new Error("Pexels error " + res.statusCode + ". Try again later.");
-  return JSON.parse(text);
-}
-// the smallest file that is still at least the chosen quality, otherwise the largest there is
-function bestFile(v) {
-  const side = f => Math.min(f.width || 0, f.height || 0), l = v.video_files.filter(f => f.file_type === "video/mp4" && f.width).sort((a, b) => side(a) - side(b));
-  return l.find(f => side(f) >= video.quality) || l[l.length - 1];
-}
-async function download(url, file, progress) {
-  const res = await get(url, {}), total = +res.headers["content-length"] || 0;
-  if (res.statusCode !== 200) { res.resume(); throw new Error("Download failed (" + res.statusCode + ")."); }
-  const part = file + ".part", out = fs.createWriteStream(part);
-  let done = 0;
-  try {
-    await new Promise((ok, no) => {
-      res.on("data", d => { done += d.length; progress(total ? Math.round(done / total * 100) : 0); });
-      res.on("aborted", () => no(new Error("The download was interrupted."))); res.on("error", no); out.on("error", no); out.on("finish", ok);
-      res.pipe(out);
-    });
-    if (total && done !== total) throw new Error("The download was interrupted.");
-    fs.renameSync(part, file);
-  } catch (e) { out.destroy(); try { fs.unlinkSync(part); } catch (e2) {} throw e; }
-}
-// A sound track in mp4 and mov is marked "soun" in the index, which sits at the start or the end of the file
-function hasSound(file) {
-  try {
-    const fd = fs.openSync(file, "r"), size = fs.fstatSync(fd).size, n = Math.min(size, 4 << 20), b = Buffer.alloc(n);
-    try { return [0, size - n].some(at => { fs.readSync(fd, b, 0, n, at); return b.includes("soun"); }); } finally { fs.closeSync(fd); }
-  } catch (e) { return true; }
-}
-async function toTimeline(file, duration) {
-  while (busy) await wait(100);
-  return act("insertVideo", { path: file, duration: duration || 0, audio: hasSound(file) });
-}
-
-// ---------- Files that were downloaded in the browser ----------
-const FOOTAGE = /\.(mp4|mov|m4v)$/i;
-let catcher = null;
-function catchDownloads(on) {
-  if (catcher) { clearInterval(catcher.timer); catcher = null; }
-  if (!on) return;
-  const seen = new Set(fs.readdirSync(video.downloads)), sizes = {}, me = { until: Date.now() + 3600e3, checking: false };
-  me.timer = setInterval(async () => {
-    if (me.checking) return;
-    if (Date.now() > me.until) { catchDownloads(false); if (current === "video") show("video"); return; }
-    me.checking = true;
-    try {
-      for (const f of await fs.promises.readdir(video.downloads)) {
-        if (seen.has(f) || !(FOOTAGE.test(f) || /\.zip$/i.test(f))) continue;
-        const from = path.join(video.downloads, f), size = (await fs.promises.stat(from)).size;
-        // still being written: wait until the size stands still
-        if (!size || sizes[f] !== size || fs.existsSync(from + ".part") || fs.existsSync(from + ".crdownload")) { sizes[f] = size; continue; }
-        seen.add(f); me.until = Date.now() + 3600e3;
-        try { await takeDownload(from); } catch (e) { status(e.message, true); }
-      }
-    } catch (e) {} finally { me.checking = false; }
-  }, 1200);
-  catcher = me;
-}
-async function takeDownload(from) {
-  const name = path.basename(from);
-  status("Found " + name + "...");
-  fs.mkdirSync(video.dir, { recursive: true });
-  const spot = n => { let p = path.join(video.dir, n), i = 2; const x = path.extname(n); while (fs.existsSync(p)) p = path.join(video.dir, n.slice(0, n.length - x.length) + " " + i++ + x); return p; };
-  let file;
-  if (/\.zip$/i.test(name)) {
-    const tmp = fs.mkdtempSync(path.join(video.dir, "zip-"));
-    try {
-      await unzip(from, tmp);
-      const l = (await scan(tmp, FOOTAGE)).map(x => Object.assign(x, { size: fs.statSync(x.path).size })).sort((a, b) => b.size - a.size);
-      if (!l.length) return status(name + " holds no video. Text templates go through Text > Mine > + Import.");
-      file = spot(l[0].name.replace(/%/g, "_")); fs.renameSync(l[0].path, file);
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  } else { file = spot(name.replace(/%/g, "_")); await fs.promises.copyFile(from, file); }
-  await toTimeline(file);
-}
-
-let found = { q: "", items: [], next: false, page: 0, run: 0 };
-function videoTab(view) {
-  if (!fs) return;
-  const search = el("input", { type: "text", placeholder: video.site === "pexels" ? "Search Pexels videos..." : "Search Envato videos...", value: found.q });
-  const grid = el("div", { className: "grid wide" }), foot = row();
-  const set = (k, v) => { video[k] = v; saveVideo(); };
-  const enter = fn => { search.onkeydown = e => { if (e.key === "Enter") fn(); }; };
-  view.append(chips([["pexels", "Pexels"], ["envato", "Envato"]], video.site, v => { set("site", v); show("video"); }));
-  const folder = btn("Save to...", () => { const d = pickFolder("Where to keep the videos"); if (d) { set("dir", d); status("Videos are kept in " + d); } });
-  folder.title = "Videos are kept in " + video.dir;
-
-  if (video.site === "envato") {
-    const go = () => {
-      found.q = search.value.trim();
-      if (!found.q) return status("Type what you are looking for.", true);
-      try { if (!catcher) catchDownloads(true); } catch (e) { return status("Downloads folder not found. Choose it first.", true); }
-      open("https://app.envato.com/search?" + new URLSearchParams({ itemType: "stock-video", term: found.q }));
-      show("video"); status("Opened in your browser. Download a video there: it goes into the timeline by itself.");
-    };
-    enter(go);
-    view.append(row(search, btn("Search ↗", go)),
-      row(btn(catcher ? "Auto-add is on" : "Auto-add is off", () => { try { catchDownloads(!catcher); show("video"); } catch (e) { status("Downloads folder not found. Choose it first.", true); } }, catcher ? "on" : ""),
-        btn("Downloads folder", () => { const d = pickFolder("Your browser's downloads folder"); if (d) { catchDownloads(false); set("downloads", d); status("Watching " + d); } }), folder),
-      el("div", { className: "hint", textContent: "Envato opens in your browser, where you sign in once. While Auto-add is on, every video or zip that appears in the downloads folder is placed at the playhead. It turns off after an hour without downloads." }));
-    return;
-  }
-
-  if (!video.key) {
-    const key = el("input", { type: "password", placeholder: "Paste your Pexels key" });
-    const connect = async () => {
-      const k = key.value.trim();
-      if (!k) return status("Paste the key first.", true);
-      status("Checking...");
-      try { await pexels("nature", 1, k); set("key", k); show("video"); status("Connected."); }
-      catch (e) { status(e.message, true); }
-    };
-    key.onkeydown = e => { if (e.key === "Enter") connect(); };
-    view.append(el("div", { className: "hint", textContent: "Connect once: sign in on Pexels in your browser, copy your free API key and paste it here." }),
-      btn("1. Get the key on pexels.com ↗", () => open("https://www.pexels.com/api/"), "main"), row(key, btn("2. Connect", connect)));
-    return;
-  }
-
-  const card = v => {
-    const file = bestFile(v), small = v.video_files.filter(f => f.file_type === "video/mp4" && f.width).sort((a, b) => a.width - b.width)[0];
-    const prev = el("div", { className: "prev" }), who = el("small", { textContent: v.user.name, title: "Open on Pexels", className: "link", onclick: ev => { ev.stopPropagation(); open(v.url); } });
-    prev.style.backgroundImage = `url("${v.image.replace(/["\\]/g, "")}")`;
-    prev.append(el("em", { textContent: Math.floor(v.duration / 60) + ":" + String(v.duration % 60).padStart(2, "0") }));
-    let timer = 0, clip = null;
-    const c = el("div", { className: "card", onmouseenter: () => {
-      timer = setTimeout(() => { clip = el("video", { src: small.link, muted: true, loop: true, playsInline: true }); prev.prepend(clip); Promise.resolve(clip.play()).catch(() => {}); }, 200);
-    }, onmouseleave: () => { clearTimeout(timer); if (clip) { clip.pause(); clip.removeAttribute("src"); clip.load(); clip.remove(); clip = null; } } }, prev, who);
-    const add = btn("+ Add", async ev => {
-      ev.stopPropagation();
-      if (add.disabled) return;
-      add.disabled = true;
-      const target = path.join(video.dir, `pexels-${v.id}-${file.width}x${file.height}.mp4`);
-      try {
-        if (!fs.existsSync(target)) { fs.mkdirSync(video.dir, { recursive: true }); await download(file.link, target, p => { add.textContent = p ? p + "%" : "Downloading"; }); }
-        await toTimeline(target, v.duration);
-      } catch (e) { status(e.message, true); }
-      add.disabled = false; add.textContent = "+ Add";
-    });
-    add.title = file.width + " x " + file.height;
-    c.append(add);
-    return c;
-  };
-  const more = btn("More", () => load(false));
-  const draw = list => { list.forEach(v => { if (v.video_files && bestFile(v)) grid.append(card(v)); }); foot.style.display = found.items.length ? "" : "none"; more.style.display = found.next ? "" : "none"; };
-  const load = async fresh => {
-    const run = ++found.run;
-    if (fresh) { found.q = search.value.trim(); found.items = []; found.page = 0; found.next = false; grid.textContent = ""; }
-    if (!found.q) return status("Type what you are looking for.", true);
-    status("Searching...");
-    try {
-      const r = await pexels(found.q, found.page + 1, video.key);
-      if (run !== found.run) return;
-      found.page++; found.next = !!r.next_page; found.items.push(...r.videos);
-      if (!grid.isConnected) return;
-      draw(r.videos); status(r.total_results + " videos");
-    } catch (e) {
-      if (run !== found.run || !grid.isConnected) return;
-      if (e.key) { set("key", ""); show("video"); }
-      status(e.message, true);
-    }
-  };
-  enter(() => load(true));
-  const again = k => v => { set(k, v); if (k === "shape" && found.q) load(true); else show("video"); };
-  view.append(row(search, btn("Search", () => load(true)), folder),
-    chips([["landscape", "Wide"], ["portrait", "Vertical"], ["square", "Square"], ["any", "Any"]], video.shape, again("shape")),
-    chips([[720, "HD"], [1080, "Full HD"], [2160, "4K"]], video.quality, again("quality")), grid, foot);
-  foot.append(more, btn("Videos provided by Pexels ↗", () => open("https://www.pexels.com/")), btn("Sign out", () => { set("key", ""); found = { q: "", items: [], next: false, page: 0, run: 0 }; show("video"); }));
-  draw(found.items);
-}
-
 // ---------- Plugins FX ----------
 let fxList = null, fxLoad = null;
 // one shared request: coming back to the tab joins it, and it waits for a running action instead of failing
@@ -764,7 +557,7 @@ function textTab(view) {
       const r = window.cep.fs.showOpenDialogEx(true, false, "Presets or templates: .zip, .ffx, .aep", path.join(env.USERPROFILE || env.HOME || "", "Downloads"), ["zip", "ffx", "aep"]);
       const files = (r && r.data || []).map(f => path.normalize(/^file:/.test(f) ? decodeURIComponent(f).replace(/^file:\/+/, "") : f));
       if (files.length) importText(files);
-    }), btn("Envato ↗", () => { open(ENVATO); status("Download a template there, then press + Import and choose the .zip."); })));
+    }), btn("Envato ↗", () => { window.cep.util.openURLInDefaultBrowser(ENVATO); status("Download a template there, then press + Import and choose the .zip."); })));
   const demoCard = (title, small, demo, onclick, ...more) => el("div", { className: "card", title, onclick, onmouseenter: () => demo.play(), onmouseleave: () => demo.stop() },
     demo.box, el("b", { textContent: title }), small ? el("small", { textContent: small }) : null, more);
   const still = (text, title, small, onclick, ...more) => el("div", { className: "card", title, onclick },
@@ -985,79 +778,6 @@ function flow(view) {
   draw();
 }
 
-// ---------- Morphing ----------
-const ring = (n, fn) => Array.from({ length: n }, (_, i) => fn(i / n * Math.PI * 2 - Math.PI / 2, i));
-const SHAPES = {
-  "Circle": ring(96, a => [Math.cos(a), Math.sin(a)]),
-  "Square": [[0, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]],
-  "Triangle": [[0, -1], [.866, .5], [-.866, .5]],
-  "Star": ring(10, (a, i) => { const r = i % 2 ? .45 : 1; return [r * Math.cos(a), r * Math.sin(a)]; }),
-  "Hexagon": ring(6, a => [Math.cos(a), Math.sin(a)]),
-  "Heart": Array.from({ length: 96 }, (_, i) => { const t = i / 96 * Math.PI * 2; return [Math.pow(Math.sin(t), 3), -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16]; }),
-  "Shield": [[0, -1], [.85, -.7], [.75, .25], [0, 1], [-.75, .25], [-.85, -.7]],
-  "Drop": ring(96, a => { const t = a + Math.PI / 2; return [.9 * Math.sin(t) * Math.sin(t / 2), -Math.cos(t)]; })
-};
-// Resample any outline to N evenly spaced points, same direction, starting at the top
-function resample(pts, N) {
-  const len = [0];
-  for (let i = 1; i <= pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
-  const total = len[pts.length];
-  let out = [], k = 0;
-  for (let i = 0; i < N; i++) {
-    const d = total * i / N;
-    while (len[k + 1] < d) k++;
-    const f = (d - len[k]) / ((len[k + 1] - len[k]) || 1), a = pts[k], b = pts[(k + 1) % pts.length];
-    out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-  }
-  let area = 0;
-  for (let i = 0; i < N; i++) area += out[i][0] * out[(i + 1) % N][1] - out[(i + 1) % N][0] * out[i][1];
-  if (area < 0) out.reverse();
-  let start = 0;
-  for (let i = 1; i < N; i++) {
-    const score = p => Math.atan2(Math.abs(p[0]), -p[1]);
-    if (score(out[i]) < score(out[start])) start = i;
-  }
-  return out.slice(start).concat(out.slice(0, start));
-}
-function flatten(s) {
-  const out = [], n = s.v.length;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, p0 = s.v[i], p3 = s.v[j];
-    const curveSeg = s.closed || j;
-    const p1 = curveSeg ? [p0[0] + s.o[i][0], p0[1] + s.o[i][1]] : p0, p2 = curveSeg ? [p3[0] + s.i[j][0], p3[1] + s.i[j][1]] : p3;
-    for (let k = 0; k < 24; k++) {
-      const t = k / 24, u = 1 - t;
-      out.push([0, 1].map(d => u * u * u * p0[d] + 3 * u * u * t * p1[d] + 3 * u * t * t * p2[d] + t * t * t * p3[d]));
-    }
-  }
-  const xs = out.map(p => p[0]), ys = out.map(p => p[1]);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const r = Math.max(Math.max(...xs) - cx, Math.max(...ys) - cy) || 1;
-  return out.map(p => [(p[0] - cx) / r, (p[1] - cy) / r]);
-}
-let sequence = [{ name: "Circle", pts: SHAPES["Circle"] }, { name: "Star", pts: SHAPES["Star"] }];
-function morph(view) {
-  const list = row();
-  const draw = () => {
-    list.textContent = "";
-    sequence.forEach((s, i) => list.append(btn((i + 1) + ". " + s.name + " ✕", () => { sequence.splice(i, 1); draw(); }, "on")));
-    if (!sequence.length) list.append(el("span", { className: "hint", textContent: "The sequence is empty." }));
-  };
-  const size = slider("Size (px)", 50, 900, 10, 300), dur = slider("Transition (s)", 0.1, 3, 0.1, 0.7), hold = slider("Hold (s)", 0, 3, 0.1, 0.4);
-  const color = el("input", { type: "color", value: "#5b7cff" });
-  view.append(el("div", { className: "hint", textContent: "Add shapes (they morph in this order):" }),
-    row(Object.keys(SHAPES).map(n => btn("+ " + n, () => { sequence.push({ name: n, pts: SHAPES[n] }); draw(); }))),
-    row(btn("Load from selected layers", () => act("readShapes").then(l => {
-      l.forEach(s => sequence.push({ name: s.name, pts: flatten(s) })); draw();
-    }).catch(() => {}))), list, size.box, dur.box, hold.box, row("Color", color),
-    btn("Create morph", () => {
-      if (sequence.length < 2) return status("Add at least 2 shapes.", true);
-      run("morph", { duration: dur.v, hold: hold.v, color: rgb(color.value),
-        shapes: sequence.map(s => resample(s.pts, 160).map(p => [+(p[0] * size.v / 2).toFixed(2), +(p[1] * size.v / 2).toFixed(2)])) });
-    }, "main"));
-  draw();
-}
-
 // ---------- Wallpaper ----------
 const wall = document.getElementById("wall");
 wall.onerror = () => (wall.style.display = "none");
@@ -1070,8 +790,8 @@ document.addEventListener("visibilitychange", () => setWall(!store.noWall && !do
 setWall(!store.noWall);
 
 // ---------- Tabs ----------
-const TABS = [["music", "Music", v => library(v, "music"), true], ["sounds", "SFX", v => library(v, "sounds"), true], ["video", "Video", videoTab, true], ["comps", "Comps", comps], ["effects", "Plugin FX", effects, true],
-  ["text", "Text", textTab], ["glass", "Glass", glass], ["bg", "Backgrounds", backgrounds], ["bounce", "Bounce", bounce], ["flow", "Flow", flow], ["morph", "Morph", morph]]
+const TABS = [["music", "Music", v => library(v, "music"), true], ["sounds", "SFX", v => library(v, "sounds"), true], ["comps", "Comps", comps], ["effects", "Plugin FX", effects, true],
+  ["text", "Text", textTab], ["glass", "Glass", glass], ["bg", "Backgrounds", backgrounds], ["bounce", "Bounce", bounce], ["flow", "Flow", flow]]
   .filter(t => isAE || t[3]);
 let current = "";
 function show(id) {
@@ -1087,15 +807,13 @@ function show(id) {
 const ICONS = {
   music: ["#ff375f", '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
   sounds: ["#00b8a9", '<path d="M3 10v4M7 6v12M11 3v18M15 8v8M19 5v14M22 11v2"/>'],
-  video: ["#ff6a3d", '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>'],
   comps: ["#ff9f0a", '<path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
   effects: ["#bf5af2", '<path d="M5 19 16 8M14 4v2M19 9h2M18 4l-1 1M7 4v4M5 6h4M19 14v4M17 16h4"/>'],
   text: ["#0a84ff", '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'],
   glass: ["#64d2ff", '<rect x="3" y="3" width="13" height="13" rx="4"/><rect x="8" y="8" width="13" height="13" rx="4"/>'],
   bg: ["#30d158", '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5-5 4 4 3-3 4 4"/>'],
   bounce: ["#ff453a", '<path d="M3 20c3-16 7-16 8 0 1-9 5-9 6 0 1-4 3-4 4 0"/>'],
-  flow: ["#5e5ce6", '<path d="M4 20C14 20 10 4 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/>'],
-  morph: ["#ff6482", '<circle cx="8" cy="8" r="5"/><path d="m16 11 1.8 3.7 4 .6-3 2.8.8 4-3.6-2-3.6 2 .8-4-3-2.8 4-.6z"/>']
+  flow: ["#5e5ce6", '<path d="M4 20C14 20 10 4 20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/>']
 };
 TABS.forEach(([id, label]) => {
   const b = btn("", () => show(id));
@@ -1115,7 +833,8 @@ dock.addEventListener("mousemove", e => {
     const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
     const k = Math.max(0, 1 - d / (r.width * 2.2));
     const wave = (1 - Math.cos(k * Math.PI)) / 2;
-    b.firstElementChild.style.transform = `translateY(${-wave * 0.45}rem) scale(${1 + wave * 0.5})`;
+    // in a low panel the dock scrolls sideways and would cut icons that rise out of it
+    b.firstElementChild.style.transform = innerHeight <= 480 ? `scale(${1 + wave * 0.12})` : `translateY(${-wave * 0.45}rem) scale(${1 + wave * 0.5})`;
   });
 });
 dock.addEventListener("mouseleave", () => {

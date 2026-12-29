@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+- Video and Morph tabs removed
+- A template made in a newer After Effects now says which version it needs
+- Icons in the dock are no longer cut off when the panel is low
+
 ## 2.5.1
 - Fixed: 2.5.0 did not work in After Effects ("Unable to execute script at line 505")
 - Templates open even when After Effects loses the answer during an import

@@ -176,17 +176,21 @@
     T("bounce, Legacy engine", function () { return bounceTest("extendscript"); });
     app.project.expressionEngine = "javascript-1.0";
 
-    T("morph + shapes from layers", function () {
-      var c = newComp("Morph"), sq = [], tr = [], i, a;
-      for (i = 0; i < 160; i++) { a = i / 160 * 2 * Math.PI; sq.push([150 * Math.cos(a), 150 * Math.sin(a)]); tr.push([90 * Math.cos(a), 200 * Math.sin(a)]); }
-      call("morph", { shapes: [sq, tr], duration: 0.7, hold: 0.4, color: [0, 0.5, 1] });
-      var path = c.layer(1).property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group").property(1).property("ADBE Vector Shape"); ok(path.numKeys === 4, "keys " + path.numKeys);
-      var mid = path.valueAtTime(0.75, true).vertices[0][0]; ok(mid < 150 && mid > 90, "no in-between " + mid);
-      var mk = function (n) { var l = c.layers.addShape(); l.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group").property("ADBE Vectors Group").addProperty(n); return l; };
-      var r = mk("ADBE Vector Shape - Rect"), e = mk("ADBE Vector Shape - Ellipse"); desel(c); r.selected = true; e.selected = true;
-      var got = call("readShapes", {}); ok(got.length === 2, "read " + got.length); return got[0].v.length + "/" + got[1].v.length + " points";
+    T("presets of After Effects keep the words", function () {
+      var f = new File(Folder.appPackage.fsName + "/Presets/Text/Animate In/Typewriter.ffx"); if (!f.exists) return "SKIPPED: not installed";
+      var c = newComp("Ffx"), a = c.layers.addText("Mine"), b = c.layers.addText("Other"); desel(c); a.selected = true; call("applyPreset", { path: f.fsName });
+      ok(a.property("ADBE Text Properties").property("ADBE Text Animators").numProperties > 0, "nothing added"); ok(b.property("ADBE Text Properties").property("ADBE Text Animators").numProperties === 0, "added to the other layer");
+      ok(String(a.property("ADBE Text Properties").property("ADBE Text Document").value.text) === "Mine", "words changed");
     });
-
+    // put any downloaded text template next to this file as template.aep to test it too
+    T("downloaded template: open, add a title, open again", function () {
+      var f = new File(here.fsName + "/template.aep"); if (!f.exists) return "SKIPPED: no template.aep";
+      var c = newComp("Edit"); c.time = 1; var r;
+      try { r = call("openPack", { path: f.fsName }); } catch (e) { if (/needs After Effects 20/.test(e.message)) return "SKIPPED: " + e.message; throw e; }
+      var n = app.project.numItems;
+      ok(app.project.activeItem && app.project.activeItem.id === c.id, "focus was not returned"); call("openPack", { path: f.fsName }); ok(app.project.numItems === n, "imported twice");
+      call("usePack", { id: (r.main[0] || r.all[0]).id }); ok(c.numLayers === 1, "not added"); near(c.layer(1).startTime, 1, 0.001, "start"); return r.main.length + " main of " + r.all.length;
+    });
     T("undo returns to the previous state", function () { var c = newComp("Undo"); call("glass", G); ok(c.numLayers === 2); app.executeCommand(16); return "layers after undo: " + c.numLayers; });
 
     T("save comp, project restored, insert back", function () {

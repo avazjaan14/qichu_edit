@@ -133,7 +133,7 @@ var QichuEditHost = (function () {
     throw new Error("No free audio track. Add a new track.");
   };
 
-  // ---------- Stock video ----------
+  // ---------- Premiere media ----------
   function premiereItem(file) {
     function find(bin) {
       var i, it, r;
@@ -149,48 +149,6 @@ var QichuEditHost = (function () {
     if (!pi) throw new Error("Import failed.");
     return pi;
   }
-  function freeTrack(tr, from, to) {
-    var j;
-    if (tr.isLocked && tr.isLocked()) return false;
-    for (j = 0; j < tr.clips.numItems; j++) if (tr.clips[j].start.seconds < to - 0.001 && tr.clips[j].end.seconds > from + 0.001) return false;
-    return true;
-  }
-  F.insertVideo = function (p) {
-    var file = new File(esc(p.path)), i;
-    if (!file.exists) throw new Error("File not found.");
-    if (typeof CompItem !== "undefined") {
-      var c = comp();
-      return undo("video", function () {
-        var item = null, it;
-        for (i = 1; i <= app.project.numItems; i++) {
-          it = app.project.item(i);
-          if (it instanceof FootageItem && it.file && it.file.fsName === file.fsName) { item = it; break; }
-        }
-        if (!item) item = app.project.importFile(new ImportOptions(file));
-        var l = c.layers.add(item);
-        l.startTime = c.time;
-        if (item.width && item.height) {
-          var s = Math.max(c.width / (item.width * item.pixelAspect), c.height / item.height) * c.pixelAspect * 100;
-          l.property("ADBE Transform Group").property("ADBE Scale").setValue([s, s, 100]);
-        }
-        return "Added to the composition.";
-      });
-    }
-    var seq = app.project.activeSequence;
-    if (!seq) throw new Error("Open a sequence first.");
-    var pi = premiereItem(file), at = seq.getPlayerPosition(), now = at.seconds, len = p.duration;
-    if (!(len > 0)) { try { len = pi.getOutPoint().seconds - pi.getInPoint().seconds; } catch (e) {} }
-    if (!(len > 0)) len = 10;
-    // above everything that is there, so the video is seen and nothing is overwritten
-    var v = -1, a = -1;
-    for (i = seq.videoTracks.numTracks - 1; i >= 0 && freeTrack(seq.videoTracks[i], now, now + len); i--) v = i;
-    if (v < 0) throw new Error("No free video track on top. Add a video track and try again.");
-    for (i = 0; i < seq.audioTracks.numTracks && a < 0; i++) if (freeTrack(seq.audioTracks[i], now, now + len)) a = i;
-    if (a < 0 && p.audio) throw new Error("This video has sound and no audio track is free here. Add an audio track and try again.");
-    try { pi.setScaleToFrameSize(); } catch (e2) {}
-    seq.overwriteClip(pi, at, v, Math.max(0, a));
-    return "V" + (v + 1) + " - added.";
-  };
 
   // ---------- Saved compositions (AE) ----------
   function itemById(id) {
@@ -595,12 +553,25 @@ var QichuEditHost = (function () {
     if (!file.exists) throw new Error("File not found.");
     if (active && active instanceof CompItem) target = active.id;
     for (i = 1; i <= app.project.numItems; i++) if (app.project.item(i) instanceof FolderItem && app.project.item(i).comment === tag) folder = app.project.item(i);
-    if (!folder) undo("open template", function () {
+    if (!folder) {
       step = "import";
+      var had = {};
+      for (i = 1; i <= app.project.numItems; i++) had["i" + app.project.item(i).id] = true;
       app.beginSuppressDialogs();
-      try { folder = app.project.importFile(new ImportOptions(file)); } finally { app.endSuppressDialogs(false); }
+      try { folder = app.project.importFile(new ImportOptions(file)); }
+      catch (e) {
+        // a refused project leaves its empty folder behind
+        for (i = app.project.numItems; i > 0; i--) {
+          var junk = app.project.item(i);
+          if (junk instanceof FolderItem && !had.hasOwnProperty("i" + junk.id) && !junk.numItems) junk.remove();
+        }
+        // "... was created with After Effects version 24.0 ..." in whatever language After Effects speaks
+        var made = /(\d\d)\.\d/.exec(e.message), here = parseInt(app.version, 10);
+        if (made && Number(made[1]) > here) throw new Error("This template needs After Effects 20" + made[1] + " or newer. This is After Effects 20" + here + ".");
+        throw e;
+      } finally { app.endSuppressDialogs(false); }
       if (folder instanceof FolderItem) folder.comment = tag;
-    });
+    }
     step = "read comps";
     var comps = [], seen = {}, out = [], main = [];
     function walk(f) {
@@ -855,79 +826,6 @@ var QichuEditHost = (function () {
       });
       if (!n) throw new Error("Select at least 2 neighbouring keyframes.");
       return n + " segment(s) eased." + (clamped ? " Overshoot needs Separate Dimensions on Position." : "");
-    });
-  };
-
-  // ---------- Morphing ----------
-  // First outline found in a shape layer: a Bezier path, a rectangle or an ellipse
-  function firstPath(group) {
-    var i, pr, r, v;
-    for (i = 1; i <= group.numProperties; i++) {
-      pr = group.property(i);
-      if (pr.matchName === "ADBE Vector Shape") return pr.value;
-      if (pr.matchName === "ADBE Vector Shape - Rect") {
-        v = pr.property("ADBE Vector Rect Size").value;
-        return roundRect(0, 0, v[0], v[1], Math.min(pr.property("ADBE Vector Rect Roundness").value, v[0] / 2, v[1] / 2));
-      }
-      if (pr.matchName === "ADBE Vector Shape - Ellipse") {
-        v = pr.property("ADBE Vector Ellipse Size").value;
-        return ellipse(v[0] / 2, v[1] / 2);
-      }
-      if (pr.propertyType !== PropertyType.PROPERTY) { r = firstPath(pr); if (r) return r; }
-    }
-    return null;
-  }
-  function ellipse(a, b) {
-    var k = 0.5523, s = new Shape();
-    s.vertices = [[0, -b], [a, 0], [0, b], [-a, 0]];
-    s.inTangents = [[-k * a, 0], [0, -k * b], [k * a, 0], [0, k * b]];
-    s.outTangents = [[k * a, 0], [0, k * b], [-k * a, 0], [0, -k * b]];
-    s.closed = true;
-    return s;
-  }
-  F.readShapes = function () {
-    var c = comp(), ls = selLayers(c), out = [], i;
-    for (i = 0; i < ls.length; i++) {
-      var root = ls[i].property("ADBE Root Vectors Group"), masks = ls[i].property("ADBE Mask Parade");
-      var s = root ? firstPath(root) : null;
-      if (!s && masks && masks.numProperties) s = masks.property(1).property("ADBE Mask Shape").value;
-      if (!s || s.vertices.length < 2) continue;
-      out.push({ name: ls[i].name, v: s.vertices, i: s.inTangents, o: s.outTangents, closed: s.closed });
-    }
-    if (!out.length) throw new Error("Select shape layers (path, rectangle or ellipse) or layers with a mask.");
-    return out;
-  };
-  F.morph = function (p) {
-    var c = comp();
-    return undo("morph", function () {
-      var l = c.layers.addShape();
-      l.name = "QE Morph";
-      var g = l.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
-      var v = g.property("ADBE Vectors Group");
-      v.addProperty("ADBE Vector Shape - Group");
-      v.addProperty("ADBE Vector Graphic - Fill");
-      v = l.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group");
-      v.property(2).property("ADBE Vector Fill Color").setValue(p.color);
-      var path = v.property(1).property("ADBE Vector Shape");
-      var t = c.time, i, j;
-      function mk(pts) {
-        var s = new Shape(), z = [];
-        for (j = 0; j < pts.length; j++) z.push([0, 0]);
-        s.vertices = pts; s.inTangents = z; s.outTangents = z; s.closed = true;
-        return s;
-      }
-      for (i = 0; i < p.shapes.length; i++) {
-        var s = mk(p.shapes[i]);
-        path.setValueAtTime(t, s);
-        if (p.hold > 0) { t += p.hold; path.setValueAtTime(t, s); }
-        t += p.duration;
-      }
-      var e = new KeyframeEase(0, 75);
-      for (i = 1; i <= path.numKeys; i++) {
-        path.setInterpolationTypeAtKey(i, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
-        path.setTemporalEaseAtKey(i, [e], [e]);
-      }
-      return "Morph created.";
     });
   };
 

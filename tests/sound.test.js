@@ -22,11 +22,6 @@ let k=P(10,{level:0,fadeIn:1,fadeOut:2});near(k["1.00"],.1778);A.equal(k["0.00"]
 near(P(10,{level:-6}).fixed,.0891);k=P(1,{level:0,fadeIn:1,fadeOut:2});A.deepEqual(Object.keys(k).sort(),["0.00","0.33","1.00"]);
 near(P(10,{level:6},["Internal Volume Stereo","Уровень"]).fixed,.3548);console.log("Premiere ok");
 
-// Stock video, Premiere: on top of everything, sound only on a free track
-{const col=a=>Object.assign(a,{numItems:a.length}),clip=(a,b)=>({start:{seconds:a},end:{seconds:b}}),trk=(...c)=>({clips:col(c)});
-const place=(v,a,p)=>{let got;const pi={type:1,getMediaPath:()=>"v.mp4",setScaleToFrameSize(){}};const h=load({app:{project:{rootItem:{children:col([pi])},activeSequence:{getPlayerPosition:()=>({seconds:5}),videoTracks:Object.assign(v,{numTracks:v.length}),audioTracks:Object.assign(a,{numTracks:a.length}),overwriteClip:(i,t,x,y)=>got=[t.seconds,x,y]}}},File});const r=JSON.parse(h.run("insertVideo",Object.assign({path:"v.mp4",duration:4,audio:true},p)));return got||r.error};
-A.deepEqual(place([trk(clip(0,20)),trk(),trk()],[trk(clip(0,20)),trk()]),[5,1,1]);A.deepEqual(place([trk(),trk(clip(6,7)),trk()],[trk()]),[5,2,0]);A.deepEqual(place([trk(clip(0,5)),trk(clip(9,12))],[trk()]),[5,0,0]);
-A(/No free video track/.test(place([trk(),trk(clip(6,7))],[trk()])));A(/no audio track/.test(place([trk()],[trk(clip(0,20))])));A.deepEqual(place([trk()],[trk(clip(0,20))],{audio:false}),[5,0,0]);console.log("Video ok");}
 // Bounce: every kind starts at the last key, never jumps, and all but the endless ones come to rest
 {const pr={propertyType:1,propertyValueType:2,canSetExpression:true,numKeys:2,expression:""};class CompItem{constructor(){this.selectedLayers=[{selectedProperties:[pr]}]}}
 const h=load({app:{project:{activeItem:new CompItem()},beginUndoGroup(){},endUndoGroup(){}},CompItem,PropertyType:{PROPERTY:1},PropertyValueType:{OneD:2}});
