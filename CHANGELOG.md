@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.6.1
+- Music and SFX: one click on a card adds the sound, no separate button
+
 ## 2.6.0
 - Video and Morph tabs removed
 - A template made in a newer After Effects now says which version it needs

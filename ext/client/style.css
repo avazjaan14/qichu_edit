@@ -131,7 +131,6 @@ button,input,select{font-family:inherit;letter-spacing:inherit}
 .playing .eq span:nth-child(1){animation-duration:.9s}.playing .eq span:nth-child(2){animation-duration:.74s;animation-delay:-.3s}.playing .eq span:nth-child(3){animation-duration:1.02s;animation-delay:-.55s}
 .playing .eq span:nth-child(4){animation-duration:.66s;animation-delay:-.15s}.playing .eq span:nth-child(5){animation-duration:.86s;animation-delay:-.7s}.playing .eq span:nth-child(6){animation-duration:.78s;animation-delay:-.45s}.playing .eq span:nth-child(7){animation-duration:.96s;animation-delay:-.2s}
 @keyframes eq{0%,100%{transform:scaleY(.18)}20%{transform:scaleY(.85)}38%{transform:scaleY(.4)}55%{transform:scaleY(1)}76%{transform:scaleY(.3)}88%{transform:scaleY(.65)}}
-.card.pinned{box-shadow:0 0 0 2px #d04be0,0 8px 22px rgba(130,50,255,.35)}
 /* text presets */
 .demo{overflow:hidden;font-weight:600;font-size:1.3rem!important}.demo span{display:inline-block;white-space:pre}
 .demo.lines{flex-direction:column;font-size:.95rem!important;line-height:1.25}

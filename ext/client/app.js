@@ -180,29 +180,28 @@ const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 // ---------- Sounds ----------
 const AUDIO = /\.(wav|mp3|aif|aiff|m4a|aac)$/i;
 const EQ = '<i class="eq">' + "<span></span>".repeat(7) + "</i>";
-let audio = null, card = null, pinned = false, hoverTimer = 0;
+let audio = null, card = null, adding = false, hoverTimer = 0;
 function stopAudio() {
   clearTimeout(hoverTimer);
   if (audio) { audio.onplaying = audio.onended = null; audio.pause(); audio = null; }
-  if (card) { card.classList.remove("playing", "pinned"); card = null; }
-  pinned = false;
+  if (card) { card.classList.remove("playing"); card = null; }
 }
-// Hover plays a sound; a click keeps it playing after the pointer leaves (to set the volume), a second click stops it
-function playSound(c, file, level, pin) {
+// Hover plays a sound, a click adds it
+function playSound(c, file, level) {
   stopAudio();
   const mine = audio = new Audio(fileUrl(file));
-  card = c; pinned = pin; c.classList.toggle("pinned", pin);
+  card = c;
   mine.volume = gain(level);
   mine.onplaying = () => c.classList.add("playing");
   mine.onended = stopAudio;
   mine.play().catch(e => {
     if (audio !== mine || e.name === "AbortError") return;
     stopAudio();
-    status(e.name === "NotAllowedError" ? "Click any sound once to turn on hover preview." : "Cannot preview this format, but you can still add it.", true);
+    status(e.name === "NotAllowedError" ? "Click anywhere in the panel once to turn on hover preview." : "Cannot preview this format, but you can still add it.", true);
   });
 }
 // leaving the panel quickly does not always reach the card
-document.documentElement.addEventListener("mouseleave", () => { if (!pinned) stopAudio(); });
+document.documentElement.addEventListener("mouseleave", stopAudio);
 const LIBS = {
   music: { dirs: "musicDirs", favs: "favMusic", word: "tracks", builtin: "", title: "Music folder", level: -24, filter: "", fav: false },
   sounds: { dirs: "soundDirs", favs: "favSounds", word: "effects", builtin: "sfx", title: "SFX folder", level: -13, filter: "", fav: false }
@@ -244,37 +243,32 @@ function library(view, id) {
     const q = lib.filter.toLowerCase();
     const found = all.filter(s => (s.name + " " + s.folder).toLowerCase().includes(q) && (!lib.fav || store[lib.favs].includes(s.path)));
     found.slice(0, 300).forEach(s => {
-      const c = el("div", { className: "card", title: "Click to keep it playing" },
+      const c = el("div", { className: "card", title: s.folder + ": click to add" },
         el("div", { className: "prev", innerHTML: EQ }),
-        el("b", { textContent: s.name }), el("small", { textContent: s.folder }),
+        el("b", { textContent: s.name }),
         star(lib.favs, s.path, draw));
       // audio objects are created only on demand: Chromium limits how many can exist at once
       c.onmouseenter = () => {
-        if (pinned) return;
         clearTimeout(hoverTimer);
-        hoverTimer = setTimeout(() => playSound(c, s.path, mix[id].level, false), 120); // not while the pointer just passes
+        hoverTimer = setTimeout(() => playSound(c, s.path, mix[id].level), 120); // not while the pointer just passes
       };
-      c.onmouseleave = () => { clearTimeout(hoverTimer); if (!pinned) stopAudio(); };
+      c.onmouseleave = () => { clearTimeout(hoverTimer); stopAudio(); };
       c.onclick = () => {
-        if (pinned && card === c) return stopAudio();
-        if (card !== c) return playSound(c, s.path, mix[id].level, true);
-        pinned = true; c.classList.add("pinned");
-      };
-      c.append(btn("+ Add", ev => {
-        ev.stopPropagation();
+        if (busy || adding) return; // a double click must not add it twice
         const sound = { path: s.path, level: mix[id].level, fadeIn: mix[id].in, fadeOut: mix[id].out };
         if (isAE) return run("insertSound", sound);
+        adding = true;
         let probe = new Audio(), sent = false;
         const send = () => {
           if (sent) return;
-          sent = true;
+          sent = true; adding = false;
           run("insertSound", Object.assign(sound, { duration: isFinite(probe.duration) ? probe.duration : 10 }));
           probe.removeAttribute("src"); probe.load();
         };
         probe.onloadedmetadata = probe.onerror = send;
         setTimeout(send, 1500);
         probe.preload = "metadata"; probe.src = fileUrl(s.path);
-      }));
+      };
       grid.append(c);
     });
     status(found.length + " " + lib.word + (found.length > 300 ? " (300 shown, use search)" : ""));

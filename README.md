@@ -12,7 +12,7 @@ One free panel with everyday motion design tools for **After Effects** and **Pre
 
 | Tab | What it does | After Effects | Premiere Pro |
 |---|---|:-:|:-:|
-| Music, SFX | Browse your folders, hear a sound by pointing at it, add at the playhead with a set volume and fades | ✓ | ✓ |
+| Music, SFX | Browse your folders, hear a sound by pointing at it, click to add it at the playhead with a set volume and fades | ✓ | ✓ |
 | Plugin FX | Search installed effects, keep favourites, apply in one click | ✓ | ✓ |
 | Comps | Save a composition with its footage and reuse it in any project | ✓ | |
 | Text | 28 text animations, your own saved ones, the presets of After Effects, and imported .zip, .ffx and .aep packs | ✓ | |
