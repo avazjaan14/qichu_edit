@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+- Point at a sound to hear it; click to keep it playing, click again to stop
+- Moving equalizer instead of the play sign
+- Text presets, backgrounds, Bounce and Flow show their motion under the pointer
+- Colour fields are filled edge to edge
+
 ## 2.3.0
 - New name: qichu_edit (before: AvazHub). Saved comps, favourites and settings move over by themselves
 - New original background video

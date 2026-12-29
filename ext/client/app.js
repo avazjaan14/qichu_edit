@@ -144,11 +144,45 @@ function fileUrl(p) {
   const u = encodeURI(p.replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F");
   return u.startsWith("//") ? "file:" + u : "file:///" + u.replace(/^\//, ""); // \\\\server\\share or C:/...
 }
+// Runs frame(seconds) while the pointer is over a node, then rest()
+function onHover(node, frame, rest) {
+  let id = 0;
+  const stop = () => { if (!id) return; cancelAnimationFrame(id); id = 0; rest(); };
+  node.addEventListener("mouseenter", () => {
+    const t0 = performance.now();
+    const tick = now => { if (!node.isConnected) return (id = 0); id = requestAnimationFrame(tick); frame(Math.max(0, now - t0) / 1000); };
+    cancelAnimationFrame(id); id = requestAnimationFrame(tick);
+  });
+  node.addEventListener("mouseleave", stop);
+}
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 // ---------- Sounds ----------
 const AUDIO = /\.(wav|mp3|aif|aiff|m4a|aac)$/i;
-let audio = null, playing = "";
+const EQ = '<i class="eq">' + "<span></span>".repeat(7) + "</i>";
+let audio = null, card = null, pinned = false, hoverTimer = 0;
+function stopAudio() {
+  clearTimeout(hoverTimer);
+  if (audio) { audio.onplaying = audio.onended = null; audio.pause(); audio = null; }
+  if (card) { card.classList.remove("playing", "pinned"); card = null; }
+  pinned = false;
+}
+// Hover plays a sound; a click keeps it playing after the pointer leaves (to set the volume), a second click stops it
+function playSound(c, file, level, pin) {
+  stopAudio();
+  const mine = audio = new Audio(fileUrl(file));
+  card = c; pinned = pin; c.classList.toggle("pinned", pin);
+  mine.volume = gain(level);
+  mine.onplaying = () => c.classList.add("playing");
+  mine.onended = stopAudio;
+  mine.play().catch(e => {
+    if (audio !== mine || e.name === "AbortError") return;
+    stopAudio();
+    status(e.name === "NotAllowedError" ? "Click any sound once to turn on hover preview." : "Cannot preview this format, but you can still add it.", true);
+  });
+}
+// leaving the panel quickly does not always reach the card
+document.documentElement.addEventListener("mouseleave", () => { if (!pinned) stopAudio(); });
 const LIBS = {
   music: { dirs: "musicDirs", favs: "favMusic", word: "tracks", builtin: "", title: "Music folder", level: -24, filter: "", fav: false },
   sounds: { dirs: "soundDirs", favs: "favSounds", word: "effects", builtin: "sfx", title: "SFX folder", level: -13, filter: "", fav: false }
@@ -185,26 +219,26 @@ function library(view, id) {
   const note = el("div", { className: "hint" });
   let all = [];
   const draw = () => {
+    stopAudio();
     grid.textContent = "";
     const q = lib.filter.toLowerCase();
     const found = all.filter(s => (s.name + " " + s.folder).toLowerCase().includes(q) && (!lib.fav || store[lib.favs].includes(s.path)));
     found.slice(0, 300).forEach(s => {
-      const c = el("div", { className: "card", title: "Click to preview" },
-        el("div", { className: "prev", textContent: "▶" }),
+      const c = el("div", { className: "card", title: "Click to keep it playing" },
+        el("div", { className: "prev", innerHTML: EQ }),
         el("b", { textContent: s.name }), el("small", { textContent: s.folder }),
         star(lib.favs, s.path, draw));
       // audio objects are created only on demand: Chromium limits how many can exist at once
+      c.onmouseenter = () => {
+        if (pinned) return;
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => playSound(c, s.path, mix[id].level, false), 120); // not while the pointer just passes
+      };
+      c.onmouseleave = () => { clearTimeout(hoverTimer); if (!pinned) stopAudio(); };
       c.onclick = () => {
-        const again = playing === s.path && audio && !audio.paused;
-        stopAudio();
-        if (again) return;
-        audio = new Audio(fileUrl(s.path)); playing = s.path;
-        audio.volume = gain(mix[id].level);
-        const icon = c.querySelector(".prev");
-        icon.textContent = "❚❚";
-        audio.onpause = audio.onended = () => (icon.textContent = "▶");
-        const mine = audio;
-        mine.play().catch(e => { if (e.name !== "AbortError") { icon.textContent = "▶"; status("Cannot preview this format, but you can still add it.", true); } });
+        if (pinned && card === c) return stopAudio();
+        if (card !== c) return playSound(c, s.path, mix[id].level, true);
+        pinned = true; c.classList.add("pinned");
       };
       c.append(btn("+ Add", ev => {
         ev.stopPropagation();
@@ -262,7 +296,6 @@ function library(view, id) {
     draw();
   });
 }
-const stopAudio = () => { if (audio) audio.pause(); };
 
 // ---------- Saved comps ----------
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -358,12 +391,35 @@ const TEXT = [
   ["Drop in", 1, { opacity: 0, position: [0, -120, 0] }],
   ["Blur words", 3, { opacity: 0, blur: [80, 0], position: [60, 0, 0] }]
 ];
+// A small loop of the preset on the card: the same start values, scaled down
+function textPreview(based, props, hard) {
+  const parts = based === 1 ? [..."qichu"] : based === 3 ? ["qichu ", "edit"] : ["qichu", "edit"];
+  const box = el("div", { className: "prev demo" + (based === 4 ? " lines" : "") }, parts.map(p => el("span", { textContent: p })));
+  const k = 0.22, [x, y] = props.position || [0, 0], [sx, sy] = props.scale || [100, 100];
+  const from = {
+    opacity: 0, letterSpacing: props.tracking ? props.tracking * k + "px" : "0px",
+    transform: `translate(${x * k}px,${y * k}px) rotate(${props.rotation || 0}deg) scale(${sx / 100},${sy / 100})`,
+    filter: props.blur ? `blur(${Math.max(...props.blur) * 0.1}px)` : "blur(0px)"
+  };
+  const to = { opacity: 1, letterSpacing: "0px", transform: "none", filter: "blur(0px)" };
+  let runs = [];
+  return { box, stop: () => { runs.forEach(a => a.cancel()); runs = []; }, play() {
+    this.stop();
+    runs = [...box.children].map((n, i) => {
+      const at = i * (based === 1 ? 0.09 : 0.15), end = hard ? at + 0.001 : at + 0.3;
+      return n.animate([{ ...from, offset: 0 }, { ...from, offset: at, easing: "cubic-bezier(.2,.8,.2,1)" }, { ...to, offset: end }, { ...to, offset: 1 }].slice(at ? 0 : 1),
+        { duration: 1500, iterations: Infinity });
+    });
+  } };
+}
 function textTab(view) {
   const dur = slider("Duration (s)", 0.2, 4, 0.1, 1.2);
   view.append(dur.box, el("div", { className: "hint", textContent: "Select a text layer. The animation starts at the time indicator." }),
-    el("div", { className: "grid" }, TEXT.map(([name, based, props]) =>
-      el("div", { className: "card", onclick: () => run("textPreset", { name, based, props, duration: dur.v, hard: name === "Typewriter" }) },
-        el("div", { className: "prev", textContent: "Aa" }), el("b", { textContent: name })))));
+    el("div", { className: "grid" }, TEXT.map(([name, based, props]) => {
+      const hard = name === "Typewriter", demo = textPreview(based, props, hard);
+      return el("div", { className: "card", onclick: () => run("textPreset", { name, based, props, duration: dur.v, hard }), onmouseenter: () => demo.play(), onmouseleave: () => demo.stop() },
+        demo.box, el("b", { textContent: name }));
+    })));
 }
 
 // ---------- Glass ----------
@@ -395,8 +451,16 @@ function backgrounds(view) {
   view.append(chips([[true, "Animated"], [false, "Static"]], bgAnim, v => (bgAnim = v)), speed.box, grain.box,
     el("div", { className: "grid" }, BG.map(b => {
       const prev = el("div", { className: "prev" }), [a, c, d, e] = b.hex;
-      prev.style.background = `radial-gradient(at 20% 20%,${a},transparent 70%),radial-gradient(at 80% 25%,${c},transparent 70%),radial-gradient(at 25% 80%,${d},transparent 70%),radial-gradient(at 80% 75%,${e},transparent 70%),${a}`;
-      return el("div", { className: "card", onclick: () => run("background", { name: b.name, colors: b.hex.map(rgb), animate: bgAnim, speed: speed.v, grain: grain.v }) }, prev, el("b", { textContent: b.name }));
+      // the four colour spots drift from their places, wider as the first second passes
+      const paint = t => {
+        const m = Math.min(1, t) * 28, w = t * (0.6 + speed.v * 5);
+        const at = (x, y, i) => `${(x + m * Math.sin(w + i * 1.7)).toFixed(1)}% ${(y + m * Math.cos(w * 0.8 + i * 2.3)).toFixed(1)}%`;
+        prev.style.background = `radial-gradient(at ${at(20, 20, 0)},${a},transparent 70%),radial-gradient(at ${at(80, 25, 1)},${c},transparent 70%),radial-gradient(at ${at(25, 80, 2)},${d},transparent 70%),radial-gradient(at ${at(80, 75, 3)},${e},transparent 70%),${a}`;
+      };
+      paint(0);
+      const node = el("div", { className: "card", onclick: () => run("background", { name: b.name, colors: b.hex.map(rgb), animate: bgAnim, speed: speed.v, grain: grain.v }) }, prev, el("b", { textContent: b.name }));
+      onHover(node, t => paint(bgAnim ? t : 0), () => paint(0));
+      return node;
     })));
 }
 
@@ -411,15 +475,21 @@ const BOUNCE = [["Soft", .04, 2, 6], ["Spring", .07, 3, 5], ["Stiff", .04, 4, 9]
 function bounce(view) {
   const amp = slider("Amplitude", 0.01, 0.2, 0.01, 0.07), freq = slider("Frequency", 0.5, 8, 0.1, 3), decay = slider("Decay", 1, 15, 0.5, 5);
   const cv = el("canvas", { width: 300, height: 110 }), g = cv.getContext("2d");
-  const draw = () => {
-    g.clearRect(0, 0, 300, 110); g.strokeStyle = ink(g, 300); g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 100); g.lineTo(60, 45);
-    for (let x = 0; x <= 240; x++) { const t = x / 160; g.lineTo(60 + x, 45 - 300 * amp.v * Math.sin(freq.v * t * 2 * Math.PI) / Math.exp(decay.v * t)); }
+  // t: seconds of the hover preview, the dot runs along the curve
+  const draw = (t, [a, f, d] = [amp.v, freq.v, decay.v]) => {
+    const y = x => x < 60 ? 100 - 55 * x / 60 : 45 - 300 * a * Math.sin(f * (x - 60) / 160 * 2 * Math.PI) / Math.exp(d * (x - 60) / 160);
+    g.clearRect(0, 0, 300, 110); g.strokeStyle = ink(g, 300); g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 100);
+    for (let x = 1; x <= 300; x++) g.lineTo(x, y(x));
     g.stroke();
+    if (t >= 0) { const x = Math.min(300, t % 2.3 * 160); g.fillStyle = "#fff"; g.beginPath(); g.arc(Math.min(293, Math.max(7, x)), y(x), 6, 0, 7); g.fill(); }
   };
-  [amp, freq, decay].forEach(s => s.input.addEventListener("input", draw));
-  view.append(cv, row(BOUNCE.map(([n, a, f, d]) => btn(n, () => {
-    [[amp, a], [freq, f], [decay, d]].forEach(([s, v]) => { s.input.value = v; s.input.oninput(); }); draw();
-  }))), amp.box, freq.box, decay.box,
+  [amp, freq, decay].forEach(s => s.input.addEventListener("input", () => draw()));
+  onHover(cv, t => draw(t), () => draw());
+  view.append(cv, row(BOUNCE.map(([n, a, f, d]) => {
+    const b = btn(n, () => { [[amp, a], [freq, f], [decay, d]].forEach(([s, v]) => { s.input.value = v; s.input.oninput(); }); draw(); });
+    onHover(b, t => draw(t, [a, f, d]), () => draw());
+    return b;
+  })), amp.box, freq.box, decay.box,
     el("div", { className: "hint", textContent: "Select a keyframed property (e.g. Position)." }),
     btn("Add bounce", () => run("bounce", { amp: amp.v, freq: freq.v, decay: decay.v }), "main"),
     btn("Remove bounce", () => run("removeBounce"), "main"));
@@ -435,14 +505,22 @@ function flow(view) {
   const xy = (x, y) => [P + x * S, P + (1 - y) * S];
   const text = el("div", { className: "hint" });
   let drag = -1;
-  const draw = () => {
-    const [a, b, c, d] = curve, p0 = xy(0, 0), p1 = xy(a, b), p2 = xy(c, d), p3 = xy(1, 1);
+  // t: seconds of the hover preview: a dot on the curve and one that moves with this easing below it
+  const draw = (t, shown = curve) => {
+    const [a, b, c, d] = shown, p0 = xy(0, 0), p1 = xy(a, b), p2 = xy(c, d), p3 = xy(1, 1);
     g.clearRect(0, 0, cv.width, cv.height);
     g.strokeStyle = "rgba(190,150,255,.25)"; g.lineWidth = 1; g.strokeRect(P, P, S, S);
     g.strokeStyle = "#8d93a8"; g.beginPath(); g.moveTo(...p0); g.lineTo(...p1); g.moveTo(...p3); g.lineTo(...p2); g.stroke();
     g.strokeStyle = ink(g, cv.width); g.lineWidth = 3.5; g.beginPath(); g.moveTo(...p0); g.bezierCurveTo(...p1, ...p2, ...p3); g.stroke();
     g.fillStyle = "#fff"; [p1, p2].forEach(p => { g.beginPath(); g.arc(p[0], p[1], 6, 0, 7); g.fill(); });
-    text.textContent = "cubic-bezier(" + curve.map(v => +v.toFixed(2)).join(", ") + ")";
+    if (t >= 0) {
+      const time = Math.min(1, Math.max(0, t % 1.7 - 0.2) / 1.1), bez = (p, q, u) => 3 * (1 - u) * (1 - u) * u * p + 3 * (1 - u) * u * u * q + u * u * u;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; bez(a, c, m) < time ? (lo = m) : (hi = m); }
+      const v = bez(b, d, lo), spot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      g.fillStyle = "#ff7ac0"; spot(...xy(time, v), 7); spot(P + v * S, P + S + 38, 9);
+    }
+    text.textContent = "cubic-bezier(" + shown.map(v => +v.toFixed(2)).join(", ") + ")";
   };
   const move = e => {
     if (drag < 0) return;
@@ -457,8 +535,13 @@ function flow(view) {
     const dist = i => Math.hypot(...xy(curve[i], curve[i + 1]).map((v, k) => v - [x, y][k]));
     drag = dist(0) < dist(2) ? 0 : 2; cv.setPointerCapture(e.pointerId); move(e);
   };
+  onHover(cv, t => draw(t), () => draw());
   cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = () => (drag = -1);
-  view.append(cv, text, row(CURVES.map(([n, c]) => btn(n, () => { curve = c.slice(); draw(); }))),
+  view.append(cv, text, row(CURVES.map(([n, c]) => {
+    const b = btn(n, () => { curve = c.slice(); draw(); });
+    onHover(b, t => draw(t, c), () => draw());
+    return b;
+  })),
     el("div", { className: "hint", textContent: "Select at least 2 neighbouring keyframes in the timeline." }),
     btn("Apply", () => run("flow", { c: curve }), "main"));
   draw();

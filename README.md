@@ -12,7 +12,7 @@ One free panel with everyday motion design tools for **After Effects** and **Pre
 
 | Tab | What it does | After Effects | Premiere Pro |
 |---|---|:-:|:-:|
-| Music, SFX | Browse your folders, preview, add at the playhead with a set volume and fades | ✓ | ✓ |
+| Music, SFX | Browse your folders, hear a sound by pointing at it, add at the playhead with a set volume and fades | ✓ | ✓ |
 | Plugin FX | Search installed effects, keep favourites, apply in one click | ✓ | ✓ |
 | Comps | Save a composition with its footage and reuse it in any project | ✓ | |
 | Text | 12 text animation presets | ✓ | |
@@ -68,7 +68,7 @@ makensis -INPUTCHARSET UTF8 installer/setup.nsi
 | `tests` | Automated tests, and a self-test to run inside After Effects |
 | `tools` | Script that renders the background video |
 
-Pushing a tag such as `v2.3.0` builds the installer and publishes it as a release.
+Pushing a tag such as `v2.4.0` builds the installer and publishes it as a release.
 
 ## License
 
