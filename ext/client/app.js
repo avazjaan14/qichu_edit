@@ -66,7 +66,10 @@ function changeMix(fn) {
 
 function status(msg, err) { const s = document.getElementById("status"); s.textContent = msg; s.className = err ? "err" : ""; }
 
-let busy = false;
+let busy = false, calls = 0;
+// commands that can safely run a second time
+const REPEAT = ["openPack", "listFx", "readText", "readShapes"];
+const LOST = raw => raw === undefined || raw === null || raw === "" || raw === "undefined" || raw === "null";
 const HOST_FILE = EXT + "/host/host.jsx";
 // ASCII only: Cyrillic, Uzbek and emoji file names survive the trip into ExtendScript
 const lit = v => JSON.stringify(v).replace(/[\u007f-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
@@ -77,16 +80,31 @@ function host(fn, params, seconds) {
     if (busy) return reject(new Error("Wait for the previous action to finish."));
     busy = true;
     const timer = setTimeout(() => {
-      busy = false;
+      over = true; busy = false;
       reject(new Error("No answer from the app. Close any open dialog there and try again."));
     }, (seconds || 40) * 1000);
-    adobe.evalScript(`(typeof QichuEditHost === "undefined" ? ${LOAD} : 0); QichuEditHost.run(${lit(fn)},${lit(params || {})})`, raw => {
+    const id = Date.now() + "-" + ++calls, ready = `(typeof QichuEditHost === "undefined" ? ${LOAD} : 0); `;
+    const script = `${ready}QichuEditHost.run(${lit(fn)},${lit(params || {})},${lit(id)})`;
+    let over = false, repeated = false, asked = 0;
+    // no answer came back: ask for it again until After Effects is free
+    const again = () => setTimeout(() => over || adobe.evalScript(`${ready}QichuEditHost.result(${lit(id)})`, raw => {
+      if (over) return;
+      if (raw === "none" && !repeated && REPEAT.includes(fn)) { repeated = true; return adobe.evalScript(script, answer); }
+      if (raw === "none") return finish(JSON.stringify({ ok: false, error: "The app was busy and did not run this. Close any open dialog there and try again." }));
+      if (!LOST(raw) && !/^busy:/.test(raw)) return finish(raw);
+      if (++asked > 60) return finish(JSON.stringify({ ok: false, error: LOST(raw) ? "No answer from the app. Close any open dialog there and try again." : "The app stopped at: " + raw.slice(5) + " [" + fn + "]" }));
+      again();
+    }), 500);
+    const answer = raw => { if (!over) LOST(raw) ? again() : finish(raw); };
+    adobe.evalScript(script, answer);
+    function finish(raw) {
+      over = true;
       clearTimeout(timer);
       busy = false;
       let r;
       try { r = JSON.parse(raw); } catch (e) { return reject(new Error("Adobe script error: " + raw)); }
       r.ok ? resolve(r.data) : reject(new Error(r.error));
-    });
+    }
   });
 }
 // In-panel question: a native confirm() can open behind the Adobe window and look like a freeze
@@ -789,7 +807,7 @@ function textTab(view) {
   const preset = (f, own) => ({ name: f.name.replace(PRESET, ""), folder: f.folder, path: f.path, card() {
     return still("qichu", this.name, own ? "Preset" : f.folder, () => run("applyPreset", { path: f.path }), own ? remover(this.name, () => fs.unlinkSync(f.path)) : []);
   } });
-  const openPack = (file, title) => act("openPack", { path: file }).then(r => { pack = { name: title, main: r.main, all: r.all, every: r.main.length < 2 }; if (current === "text") show("text"); }).catch(() => {});
+  const openPack = (file, title) => (status("Opening the template..."), host("openPack", { path: file }, 300)).then(r => { pack = { name: title, main: r.main, all: r.all, every: r.main.length < 2 }; if (current === "text") show("text"); }).catch(e => status(e.message, true));
   const project = (f, forget) => ({ name: f.name.replace(PROJECT, ""), folder: f.folder, path: f.path, card() {
     return still("T", this.name, "Template", () => openPack(f.path, this.name), forget ? remover(this.name, forget) : []);
   } });

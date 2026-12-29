@@ -115,4 +115,7 @@ app.project.importFile = () => { const f = new FolderItem(new FolderItem(title),
 let r = call("openPack", { path: "pack.aep" }); A.deepEqual([r.main.map(x => x.id), r.all.map(x => x.id)], [[12], [11, 12]]); A.equal(app.project.activeItem, c2);
 app.project.importFile = () => { throw new Error("imported twice"); }; call("openPack", { path: "pack.aep" });
 app.project.activeItem = title; A(/Added/.test(call("usePack", { id: 11 }))); A.equal(c2.l[0].source, title); A.equal(c2.l[0].startTime, 10); A.throws(() => call("usePack", { id: 99 }), /no longer/);
+// answers are plain ASCII and can be asked for again
+const raw = H.run("info", {}, "7-1"); A(/^[\x20-\x7e]*$/.test(H.run("nope\u040e", {}, "x"))); H.run("info", {}, "7-1"); A.equal(H.result("7-1"), raw); A.equal(H.result("other"), "none");
+title.name = "\u0417\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a \ud83d"; A(/^[\x20-\x7e]*$/.test(H.run("openPack", { path: "pack.aep" }, "y"))); A.equal(call("openPack", { path: "pack.aep" }).all[0].name, title.name);
 console.log("Text animations ok");

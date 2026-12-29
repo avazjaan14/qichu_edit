@@ -1,13 +1,14 @@
 {
   "name": "qichu_edit",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "description": "A free panel of motion design tools for After Effects and Premiere Pro",
   "license": "MIT",
   "scripts": {
-    "test": "node tests/sound.test.js && node tests/text.test.js && node tests/run.js"
+    "test": "node tests/extendscript.test.js && node tests/sound.test.js && node tests/text.test.js && node tests/run.js"
   },
   "devDependencies": {
+    "acorn": "^8.19.2",
     "electron": "12.2.3"
   }
 }

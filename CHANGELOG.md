@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1
+- Fixed: 2.5.0 did not work in After Effects ("Unable to execute script at line 505")
+- Templates open even when After Effects loses the answer during an import
+- Fixed: comps with text were not found in a template, and hold keyframes were saved as smooth ones
+
 ## 2.5.0
 - Text: 16 more presets, and your own library. Save the animation of a text layer or a whole comp, import .zip, .ffx and .aep files, use the presets that come with After Effects
 - Video: search Pexels inside the panel and add clips to the timeline; Envato opens in the browser and downloads are added by themselves

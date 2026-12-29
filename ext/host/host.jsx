@@ -3,7 +3,7 @@
 // and nothing here may trust Object.prototype / Array.prototype to be clean.
 var QichuEditHost = (function () {
   function q(s) {
-    return '"' + String(s).replace(/[\\"\u0000-\u001f\u2028\u2029]/g, function (c) {
+    return '"' + String(s).replace(/[\\"\u0000-\u001f\u007f-\uffff]/g, function (c) {
       var h = c.charCodeAt(0).toString(16);
       return "\\u" + "0000".substr(h.length) + h;
     }) + '"';
@@ -49,7 +49,7 @@ var QichuEditHost = (function () {
     return t === T.OneD || t === T.TwoD || t === T.ThreeD || t === T.TwoD_SPATIAL || t === T.ThreeD_SPATIAL || t === T.COLOR;
   }
 
-  var F = {};
+  var F = {}, step = "";
 
   F.info = function () {
     return { app: (typeof CompItem !== "undefined") ? "AEFT" : "PPRO", version: app.version };
@@ -406,7 +406,7 @@ var QichuEditHost = (function () {
     if (!pr.numKeys && !x && !pr.isModified) return null;
     if (x) { r.x = x; if (OUTSIDE.test(x)) st.linked++; }
     if (!numeric(pr)) { if (!x || pr.numKeys) st.skipped++; return x ? r : null; }
-    function kind(v) { return v === K.HOLD ? "H" : v === K.BEZIER ? "B" : "L"; }
+    function kind(v) { return v === K.HOLD ? "H" : (v === K.BEZIER ? "B" : "L"); }
     if (pr.numKeys) {
       r.keys = [];
       for (i = 1; i <= pr.numKeys; i++) {
@@ -454,7 +454,7 @@ var QichuEditHost = (function () {
     for (i = 0; i < TRANSFORM.length; i++) {
       if (TRANSFORM[i] === "ADBE Position" ? d.split : /Position_/.test(TRANSFORM[i]) && !d.split) continue;
       p = tr.property(TRANSFORM[i]);
-      if (!p || !(p.numKeys || p.expressionEnabled && p.expression)) continue; // where the layer simply stands is not animation
+      if (!p || !(p.numKeys || (p.expressionEnabled && p.expression))) continue; // where the layer simply stands is not animation
       r = readProp(p, st);
       if (!r) continue;
       delete r.v;
@@ -502,7 +502,7 @@ var QichuEditHost = (function () {
   }
   function easeIn(a, f) {
     var out = [], i;
-    for (i = 0; i < a.length; i++) out.push(new KeyframeEase(a[i][0] * (f instanceof Array ? f[i] === undefined ? 1 : f[i] : f), Math.min(100, Math.max(0.1, a[i][1]))));
+    for (i = 0; i < a.length; i++) out.push(new KeyframeEase(a[i][0] * (f instanceof Array ? (f[i] === undefined ? 1 : f[i]) : f), Math.min(100, Math.max(0.1, a[i][1]))));
     return out;
   }
   function writeProp(p, r, shift) {
@@ -596,10 +596,12 @@ var QichuEditHost = (function () {
     if (active && active instanceof CompItem) target = active.id;
     for (i = 1; i <= app.project.numItems; i++) if (app.project.item(i) instanceof FolderItem && app.project.item(i).comment === tag) folder = app.project.item(i);
     if (!folder) undo("open template", function () {
+      step = "import";
       app.beginSuppressDialogs();
       try { folder = app.project.importFile(new ImportOptions(file)); } finally { app.endSuppressDialogs(false); }
       if (folder instanceof FolderItem) folder.comment = tag;
     });
+    step = "read comps";
     var comps = [], seen = {}, out = [], main = [];
     function walk(f) {
       var i, it;
@@ -611,7 +613,7 @@ var QichuEditHost = (function () {
       seen[key] = false;
       for (i = 1; i <= c.numLayers && !seen[key]; i++) {
         l = c.layer(i);
-        if (isText(l) || l.source && l.source instanceof CompItem && hasText(l.source)) seen[key] = true;
+        if (isText(l) || (l.source && l.source instanceof CompItem && hasText(l.source))) seen[key] = true;
       }
       return seen[key];
     }
@@ -622,7 +624,8 @@ var QichuEditHost = (function () {
       out.push(r);
       if (!comps[i].usedIn.length) main.push(r);
     }
-    var back = target && itemById(target);
+    step = "open comp";
+    var back = target ? itemById(target) : null;
     if (back) back.openInViewer();
     if (!out.length) throw new Error("No comps with text in this project.");
     // a pack often has one demo comp that holds all the titles: then the titles inside it are what is wanted
@@ -928,10 +931,19 @@ var QichuEditHost = (function () {
     });
   };
 
+  // After Effects sometimes loses the answer of a script (a progress or font window during an import is enough),
+  // so the last answer is kept here and the panel can ask for it again.
+  var last = { id: "", out: "" };
   return {
-    run: function (name, params) {
-      try { return js({ ok: true, data: F[name](params || {}) }); }
-      catch (err) { return js({ ok: false, error: (err.message || String(err)) + (/After Effects error/.test(err.message) || err.number > 1 ? " [" + name + ":" + err.line + "]" : "") }); }
-    }
+    run: function (name, params, id) {
+      var out;
+      last = { id: String(id), out: "" }; step = "start";
+      try { out = js({ ok: true, data: F[name](params || {}) }); }
+      catch (err) { out = js({ ok: false, error: (err.message || String(err)) + ((/After Effects error/.test(err.message) || err.number > 1) ? " [" + name + ":" + err.line + "]" : "") }); }
+      last.out = out;
+      return out;
+    },
+    // "none": this command never started, "busy:...": it started and has not finished
+    result: function (id) { return String(id) !== last.id ? "none" : (last.out || "busy:" + step); }
   };
 })();
