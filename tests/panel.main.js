@@ -22,6 +22,8 @@ app.whenReady().then(async () => {
   await T("SFX: built-in sounds", `await tab("SFX");await W(200);return A('.card').length===7||A('.card').length`);
   await T("FX list, cap notice, apply", `await tab("Plugin FX");await W(150);const ok=A('.card').length===200&&say().includes('200 shown');A('.card')[3].click();await W(50);return ok&&calls[calls.length-1].includes('applyFx')||say()`);
   await T("leaving a tab while it loads", `await tab("Plugin FX");by('.row button','↻').click();S('#tabs button[title="SFX"]').click();await W(300);return S('#title').textContent==='SFX'&&say().includes('7 effects')||say()`);
+  await T("FX tab reopened while it loads", `window.slow=500;await tab("Plugin FX");by('.row button','↻').click();await W(50);await tab("SFX");await tab("Plugin FX");if(S('#status').className)return say();window.slow=0;await W(900);return A('.card').length===200&&!S('#status').className||say()`);
+  await T("no white frame on a focused tab", `const b=S('#tabs button');b.focus();return getComputedStyle(b).outlineStyle==='none'`);
   if (st.app === "AEFT") {
     await T("comps: bad name cleaned, saved, thumbnail", `await tab("Comps");S('input').value='A/b: "x"... ';by('button','Save open').click();await W(100);by('.ask button','Save comp').click();await W(1200);return !!by('.card b','A_b_ _x_')&&say()==='Done.'||say()`);
     await T("comps: made in newer AE is refused politely", `const fs=require('fs'),d=${JSON.stringify(st.data)}+'/comps/';fs.writeFileSync(d+'New.aep','x');fs.writeFileSync(d+'New.json','{"ae":99}');await tab("Comps");by('.card','New').click();await W(50);return say().includes('Older versions')||say()`);

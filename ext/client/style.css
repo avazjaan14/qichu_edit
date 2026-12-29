@@ -139,3 +139,6 @@ button,input,select{font-family:inherit;letter-spacing:inherit}
 input[type=color]{-webkit-appearance:none;appearance:none;width:2.6rem;height:1.7rem;padding:0;border:1px solid rgba(190,150,255,.35);border-radius:.6rem;background:none;overflow:hidden;cursor:pointer}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
+/* no browser focus frame; a tab reached with the keyboard lights up instead */
+button:focus,input:focus{outline:none}
+#tabs button:focus-visible i{opacity:1}

@@ -11,6 +11,6 @@ window.__adobe_cep__ = {
     if (s.includes('"prepareComp"')) { const p = JSON.parse(s.slice(s.indexOf('{"dir"'), -1)); setTimeout(() => require("fs").writeFileSync(p.dir + "/" + p.base + ".png", "x"), 300); }
     if (s.includes('"saveComp"')) { const p = JSON.parse(s.slice(s.indexOf('{"dir"'), -1)); require("fs").writeFileSync(p.dir + "/" + p.base + ".aep", "x"); }
     const data = s.includes('"listFx"') ? Array.from({ length: 700 }, (_, i) => ({ n: "Effect " + i, m: "FX" + i, c: "Cat" })) : "Done.";
-    setTimeout(() => cb(window.nextRaw || JSON.stringify({ ok: true, data })), 5);
+    setTimeout(() => cb(window.nextRaw || JSON.stringify({ ok: true, data })), window.slow || 5);
   }
 };

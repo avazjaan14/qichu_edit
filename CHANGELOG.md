@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1
+- No white frame around a selected tab
+- Plugin FX no longer gets stuck when you leave the tab while it loads
+
 ## 2.4.0
 - Point at a sound to hear it; click to keep it playing, click again to stop
 - Moving equalizer instead of the play sign

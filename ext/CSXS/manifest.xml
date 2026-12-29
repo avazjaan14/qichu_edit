@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.qichuedit" ExtensionBundleVersion="2.4.0" ExtensionBundleName="qichu_edit">
-  <ExtensionList><Extension Id="com.qichuedit.panel" Version="2.4.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.qichuedit" ExtensionBundleVersion="2.4.1" ExtensionBundleName="qichu_edit">
+  <ExtensionList><Extension Id="com.qichuedit.panel" Version="2.4.1"/></ExtensionList>
   <ExecutionEnvironment>
     <HostList>
       <Host Name="AEFT" Version="[22.0,99.9]"/>

@@ -353,7 +353,12 @@ function comps(view) {
 }
 
 // ---------- Plugins FX ----------
-let fxList = null, fxFilter = "", fxFav = false;
+let fxList = null, fxLoad = null;
+// one shared request: coming back to the tab joins it, and it waits for a running action instead of failing
+const loadFx = () => fxLoad || (fxLoad = (async () => {
+  try { while (busy) await wait(100); fxList = await host("listFx"); } finally { fxLoad = null; }
+})());
+let fxFilter = "", fxFav = false;
 function effects(view) {
   const grid = el("div", { className: "grid" });
   const draw = () => {
@@ -372,7 +377,7 @@ function effects(view) {
     el("div", { className: "hint", textContent: isAE ? "Select a layer, then click an effect." : "Select a clip, then click an effect." }), grid);
   if (fxList) return draw();
   status("Loading effects...");
-  host("listFx").then(l => { fxList = l; if (grid.isConnected) draw(); })
+  loadFx().then(() => { if (grid.isConnected) draw(); })
     .catch(e => { if (grid.isConnected) status(e.message, true); });
 }
 
