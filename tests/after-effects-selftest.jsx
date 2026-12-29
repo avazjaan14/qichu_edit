@@ -150,6 +150,28 @@
       p = keyed(c, "ADBE Opacity", 0, 50); p.expression = "value/2"; desel(c); p.selected = true;
       var m = mustFail("bounce", { amp: 0.07, freq: 3, decay: 5 }, "own expression"); ok(p.expression === "value/2", "user expression was overwritten"); return m;
     }
+    T("bounce kinds, both engines", function () {
+      var K = ["spring", "drop", "once", "shake"], E = ["javascript-1.0", "extendscript"], i, j;
+      for (j = 0; j < 2; j++) for (i = 0; i < 4; i++) {
+        app.project.expressionEngine = E[j]; var c = newComp("Kind"), p = keyed(c, "ADBE Position", [0, 0], [900, 500]);
+        call("bounce", { amp: 0.07, freq: 3, decay: 5, kind: K[i] }); var a = p.valueAtTime(1.08, false)[0], b = p.valueAtTime(1.08, true)[0];
+        ok(!p.expressionError, K[i] + ": " + p.expressionError); ok(Math.abs(a - b) > 0.5, K[i] + " does nothing"); near(p.valueAtTime(4.9, false)[0], b, 0.5, K[i] + " does not settle");
+      }
+    });
+    T("text animation: save from one layer, put on another", function () {
+      var c = newComp("Lib"), s = c.layers.addText("Source"), t = c.layers.addText("Target words"), Tx = "ADBE Text Properties", An = "ADBE Text Animators", Tr = "ADBE Transform Group";
+      desel(c); s.selected = true; mustFail("readText", {}, "no animation"); c.time = 1;
+      call("textPreset", { name: "a", based: 3, props: { opacity: 0, position: [0, 60, 0], blur: [20, 20] }, duration: 1, random: true });
+      var o = s.property(Tr).property("ADBE Scale"); o.setValueAtTime(1, [0, 0, 100]); o.setValueAtTime(2, [100, 100, 100]); o.setTemporalEaseAtKey(2, [new KeyframeEase(0, 80), new KeyframeEase(0, 80), new KeyframeEase(0, 80)]);
+      s.property("ADBE Effect Parade").addProperty("ADBE Gaussian Blur 2").property(1).setValue(7);
+      var d = call("readText", {}); ok(d.length === 1 && !d[0].linked, "read"); desel(c); t.selected = true; c.time = 3; call("applyText", d[0]);
+      var a = t.property(Tx).property(An); ok(a.numProperties === 1, "animator"); var st = a.property(1).property("ADBE Text Selectors").property(1);
+      ok(st.property("ADBE Text Percent Start").numKeys === 2, "selector keys"); near(st.property("ADBE Text Percent Start").keyTime(1), 3, 0.01, "start"); ok(st.property("ADBE Text Range Advanced").property("ADBE Text Range Type2").value === 3, "based on");
+      near(a.property(1).property("ADBE Text Animator Properties").property("ADBE Text Position 3D").value[1], 60, 0.01, "position");
+      near(t.property(Tr).property("ADBE Scale").keyInTemporalEase(2)[0].influence, 80, 0.5, "ease"); near(t.property("ADBE Effect Parade").property(1).property(1).value, 7, 0.01, "effect"); ok(String(t.property(Tx).property("ADBE Text Document").value.text) === "Target words", "words changed");
+      return js_len(d);
+      function js_len(x) { return x[0].animators.length + " animator, " + x[0].transform.length + " transform"; }
+    });
     T("bounce, JavaScript engine", function () { return bounceTest("javascript-1.0"); });
     T("bounce, Legacy engine", function () { return bounceTest("extendscript"); });
     app.project.expressionEngine = "javascript-1.0";

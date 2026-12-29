@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+- Text: 16 more presets, and your own library. Save the animation of a text layer or a whole comp, import .zip, .ffx and .aep files, use the presets that come with After Effects
+- Video: search Pexels inside the panel and add clips to the timeline; Envato opens in the browser and downloads are added by themselves
+- Bounce: 23 effects in five groups
+
 ## 2.4.1
 - No white frame around a selected tab
 - Plugin FX no longer gets stuck when you leave the tab while it loads

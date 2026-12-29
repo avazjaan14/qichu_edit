@@ -142,3 +142,13 @@ input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
 /* no browser focus frame; a tab reached with the keyboard lights up instead */
 button:focus,input:focus{outline:none}
 #tabs button:focus-visible i{opacity:1}
+/* stock video */
+.grid.wide{grid-template-columns:repeat(auto-fill,minmax(min(10.5rem,100%),1fr))}
+.prev em{position:absolute;right:.35rem;bottom:.3rem;font-style:normal;font-size:.72rem;padding:.05rem .35rem;border-radius:.4rem;background:rgba(0,0,0,.6)}
+.grid.wide .prev{position:relative;overflow:hidden}.prev video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+small.link{cursor:pointer}small.link:hover{color:#fff;text-decoration:underline}
+input[type=password]{flex:1 1 8rem;min-width:0;border-radius:.8rem;padding:.55rem .8rem;color:inherit;font-size:inherit}
+button:disabled{opacity:.7;cursor:default}
+/* bounce groups */
+.group{display:grid;grid-template-columns:4.6rem minmax(0,1fr);gap:.4rem;align-items:start}.group>span{color:var(--dim);font-size:.85rem;padding-top:.5rem}.group .row{margin-bottom:.4rem}
+.row button.main{flex:1;width:auto;margin-top:0;padding:.6rem}

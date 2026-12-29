@@ -114,21 +114,7 @@ var QichuEditHost = (function () {
     }
     var seq = app.project.activeSequence;
     if (!seq) throw new Error("Open a sequence first.");
-    function find(bin) {
-      var i, it, r;
-      for (i = 0; i < bin.children.numItems; i++) {
-        it = bin.children[i];
-        if (it.type === 2) { r = find(it); if (r) return r; }
-        else { try { if (new File(it.getMediaPath()).fsName === file.fsName) return it; } catch (e) {} }
-      }
-      return null;
-    }
-    var pi = find(app.project.rootItem);
-    if (!pi) {
-      app.project.importFiles([file.fsName], true, app.project.rootItem, false);
-      pi = find(app.project.rootItem);
-    }
-    if (!pi) throw new Error("Import failed.");
+    var pi = premiereItem(file);
     var now = seq.getPlayerPosition().seconds, len = p.duration > 0 ? p.duration : 10, t, j, free;
     for (t = 0; t < seq.audioTracks.numTracks; t++) {
       var tr = seq.audioTracks[t];
@@ -145,6 +131,65 @@ var QichuEditHost = (function () {
       }
     }
     throw new Error("No free audio track. Add a new track.");
+  };
+
+  // ---------- Stock video ----------
+  function premiereItem(file) {
+    function find(bin) {
+      var i, it, r;
+      for (i = 0; i < bin.children.numItems; i++) {
+        it = bin.children[i];
+        if (it.type === 2) { r = find(it); if (r) return r; }
+        else { try { if (new File(it.getMediaPath()).fsName === file.fsName) return it; } catch (e) {} }
+      }
+      return null;
+    }
+    var pi = find(app.project.rootItem);
+    if (!pi) { app.project.importFiles([file.fsName], true, app.project.rootItem, false); pi = find(app.project.rootItem); }
+    if (!pi) throw new Error("Import failed.");
+    return pi;
+  }
+  function freeTrack(tr, from, to) {
+    var j;
+    if (tr.isLocked && tr.isLocked()) return false;
+    for (j = 0; j < tr.clips.numItems; j++) if (tr.clips[j].start.seconds < to - 0.001 && tr.clips[j].end.seconds > from + 0.001) return false;
+    return true;
+  }
+  F.insertVideo = function (p) {
+    var file = new File(esc(p.path)), i;
+    if (!file.exists) throw new Error("File not found.");
+    if (typeof CompItem !== "undefined") {
+      var c = comp();
+      return undo("video", function () {
+        var item = null, it;
+        for (i = 1; i <= app.project.numItems; i++) {
+          it = app.project.item(i);
+          if (it instanceof FootageItem && it.file && it.file.fsName === file.fsName) { item = it; break; }
+        }
+        if (!item) item = app.project.importFile(new ImportOptions(file));
+        var l = c.layers.add(item);
+        l.startTime = c.time;
+        if (item.width && item.height) {
+          var s = Math.max(c.width / (item.width * item.pixelAspect), c.height / item.height) * c.pixelAspect * 100;
+          l.property("ADBE Transform Group").property("ADBE Scale").setValue([s, s, 100]);
+        }
+        return "Added to the composition.";
+      });
+    }
+    var seq = app.project.activeSequence;
+    if (!seq) throw new Error("Open a sequence first.");
+    var pi = premiereItem(file), at = seq.getPlayerPosition(), now = at.seconds, len = p.duration;
+    if (!(len > 0)) { try { len = pi.getOutPoint().seconds - pi.getInPoint().seconds; } catch (e) {} }
+    if (!(len > 0)) len = 10;
+    // above everything that is there, so the video is seen and nothing is overwritten
+    var v = -1, a = -1;
+    for (i = seq.videoTracks.numTracks - 1; i >= 0 && freeTrack(seq.videoTracks[i], now, now + len); i--) v = i;
+    if (v < 0) throw new Error("No free video track on top. Add a video track and try again.");
+    for (i = 0; i < seq.audioTracks.numTracks && a < 0; i++) if (freeTrack(seq.audioTracks[i], now, now + len)) a = i;
+    if (a < 0 && p.audio) throw new Error("This video has sound and no audio track is free here. Add an audio track and try again.");
+    try { pi.setScaleToFrameSize(); } catch (e2) {}
+    seq.overwriteClip(pi, at, v, Math.max(0, a));
+    return "V" + (v + 1) + " - added.";
   };
 
   // ---------- Saved compositions (AE) ----------
@@ -309,7 +354,7 @@ var QichuEditHost = (function () {
   // ---------- Text presets ----------
   var TEXT_PROPS = {
     opacity: "ADBE Text Opacity", position: "ADBE Text Position 3D", scale: "ADBE Text Scale 3D",
-    blur: "ADBE Text Blur", tracking: "ADBE Text Tracking Amount", rotation: "ADBE Text Rotation"
+    blur: "ADBE Text Blur", tracking: "ADBE Text Tracking Amount", rotation: "ADBE Text Rotation", skew: "ADBE Text Skew"
   };
   F.textPreset = function (p) {
     var c = comp(), ls = selLayers(c), n = 0;
@@ -330,14 +375,270 @@ var QichuEditHost = (function () {
         var sel = animators.property(idx).property("ADBE Text Selectors").property(1);
         sel.property("ADBE Text Range Advanced").property("ADBE Text Range Type2").setValue(p.based);
         if (p.hard) sel.property("ADBE Text Range Advanced").property("ADBE Text Selector Smoothness").setValue(0);
-        var start = sel.property("ADBE Text Percent Start");
+        if (p.random) sel.property("ADBE Text Range Advanced").property("ADBE Text Randomize Order").setValue(1);
+        var start = sel.property(p.reverse ? "ADBE Text Percent End" : "ADBE Text Percent Start");
         var t0 = Math.max(c.time, ls[i].inPoint);
-        start.setValueAtTime(t0, 0);
-        start.setValueAtTime(t0 + p.duration, 100);
+        start.setValueAtTime(t0, p.reverse ? 100 : 0);
+        start.setValueAtTime(t0 + p.duration, p.reverse ? 0 : 100);
         n++;
       }
       if (!n) throw new Error("Select a text layer.");
       return "Animation added.";
+    });
+  };
+
+  // ---------- Your own text animations ----------
+  // A saved animation is plain data: animators, effects, moving transform values, timing and expressions.
+  // The font, size and words of the layer it is put on stay as they are.
+  var OUTSIDE = /\bthisComp\s*\.\s*layer\s*\(|\bcomp\s*\(|\bfootage\s*\(|\bthisProject\b|\bparent\b/;
+  var TRANSFORM = ["ADBE Anchor Point", "ADBE Position", "ADBE Position_0", "ADBE Position_1", "ADBE Position_2", "ADBE Scale",
+    "ADBE Rotate X", "ADBE Rotate Y", "ADBE Rotate Z", "ADBE Orientation", "ADBE Opacity"];
+  function isText(l) { return l instanceof TextLayer; }
+  function list(v) {
+    if (!(v instanceof Array)) return v;
+    var a = [], i; for (i = 0; i < v.length; i++) a.push(v[i]); return a;
+  }
+  function easeOut(e) { var a = [], i; for (i = 0; i < e.length; i++) a.push([e[i].speed, e[i].influence]); return a; }
+  function readProp(pr, st) {
+    var T = PropertyValueType, t = pr.propertyValueType, K = KeyframeInterpolationType, i, k, r = { m: pr.matchName };
+    if (t === T.NO_VALUE) return null;
+    var x = pr.canSetExpression && pr.expressionEnabled ? pr.expression : "";
+    if (!pr.numKeys && !x && !pr.isModified) return null;
+    if (x) { r.x = x; if (OUTSIDE.test(x)) st.linked++; }
+    if (!numeric(pr)) { if (!x || pr.numKeys) st.skipped++; return x ? r : null; }
+    function kind(v) { return v === K.HOLD ? "H" : v === K.BEZIER ? "B" : "L"; }
+    if (pr.numKeys) {
+      r.keys = [];
+      for (i = 1; i <= pr.numKeys; i++) {
+        k = { t: pr.keyTime(i), v: list(pr.keyValue(i)), a: kind(pr.keyInInterpolationType(i)), b: kind(pr.keyOutInterpolationType(i)) };
+        if (k.a === "B" || k.b === "B") { k.ei = easeOut(pr.keyInTemporalEase(i)); k.eo = easeOut(pr.keyOutTemporalEase(i)); }
+        if (t === T.TwoD_SPATIAL || t === T.ThreeD_SPATIAL) { k.si = list(pr.keyInSpatialTangent(i)); k.so = list(pr.keyOutSpatialTangent(i)); }
+        if (k.t < st.first) st.first = k.t;
+        if (k.t > st.last) st.last = k.t;
+        r.keys.push(k);
+      }
+      st.moves++;
+    } else { r.v = list(pr.value); if (x) st.moves++; }
+    return r;
+  }
+  function readGroup(g, st) {
+    var a = [], i, p, r, kids, indexed = g.propertyType === PropertyType.INDEXED_GROUP;
+    for (i = 1; i <= g.numProperties; i++) {
+      p = g.property(i);
+      if (p.propertyType === PropertyType.PROPERTY) { r = readProp(p, st); if (r) a.push(r); continue; }
+      kids = readGroup(p, st);
+      if (!indexed && !kids.length) continue;
+      r = { m: p.matchName, k: kids };
+      if (indexed) { r.n = p.name; if (!p.enabled) r.off = true; }
+      if (/^Pseudo\//.test(p.matchName)) st.linked++; // a template's own control panel: exists only inside that project
+      a.push(r);
+    }
+    return a;
+  }
+  // where the moving value comes to rest: two equal neighbouring keys, or the last key
+  function restOf(keys) {
+    var i;
+    for (i = 0; i + 1 < keys.length; i++) if (String(keys[i].v) === String(keys[i + 1].v)) return keys[i].v;
+    return keys[keys.length - 1].v;
+  }
+  function readLayer(l) {
+    var st = { first: 1e9, last: -1e9, moves: 0, linked: 0, skipped: 0 }, d = { v: 1, transform: [] }, i, r, p;
+    var text = l.property("ADBE Text Properties"), tr = l.property("ADBE Transform Group");
+    d.animators = readGroup(text.property("ADBE Text Animators"), st);
+    d.options = readGroup(text.property("ADBE Text More Options"), st);
+    d.effects = readGroup(l.property("ADBE Effect Parade"), st);
+    p = text.property("ADBE Text Document");
+    if (p.numKeys > 1) st.skipped++;
+    if (p.expressionEnabled && p.expression) { d.source = p.expression; st.moves++; if (OUTSIDE.test(d.source)) st.linked++; }
+    d.split = !!tr.property("ADBE Position").dimensionsSeparated;
+    for (i = 0; i < TRANSFORM.length; i++) {
+      if (TRANSFORM[i] === "ADBE Position" ? d.split : /Position_/.test(TRANSFORM[i]) && !d.split) continue;
+      p = tr.property(TRANSFORM[i]);
+      if (!p || !(p.numKeys || p.expressionEnabled && p.expression)) continue; // where the layer simply stands is not animation
+      r = readProp(p, st);
+      if (!r) continue;
+      delete r.v;
+      if (r.keys && /Position|Anchor|Scale/.test(r.m)) r.rest = restOf(r.keys);
+      d.transform.push(r);
+    }
+    if (!st.moves) return null;
+    if (l.threeDLayer) d.threeD = true;
+    try { if (l.threeDPerChar) d.perChar = true; } catch (e) {}
+    if (l.motionBlur) d.blur = true;
+    d.first = st.first > 1e8 ? 0 : st.first;
+    d.length = st.last > st.first ? st.last - st.first : 0;
+    d.linked = st.linked; d.skipped = st.skipped; d.layer = l.name;
+    return d;
+  }
+  F.readText = function () {
+    var c = comp(), a = [], out = [], i, d, picked = false;
+    for (i = 0; i < c.selectedLayers.length; i++) if (isText(c.selectedLayers[i])) { a.push(c.selectedLayers[i]); picked = true; }
+    if (!picked) for (i = 1; i <= c.numLayers; i++) if (isText(c.layer(i))) a.push(c.layer(i));
+    if (!a.length) throw new Error("No text layer here. Open the comp that holds the text, or use Save comp.");
+    for (i = 0; i < a.length && out.length < 30; i++) { d = readLayer(a[i]); if (d) out.push(d); }
+    if (!out.length) throw new Error(picked ? "The selected text layer has no animation." : "The text layers in this comp have no animation of their own. Use Save comp.");
+    return out;
+  };
+
+  function at(layer, path) { var p = layer, i; for (i = 0; i < path.length; i++) p = p.property(path[i]); return p; }
+  // Adding a property makes older references invalid, so everything is found again by its path
+  function build(layer, path, recs, st) {
+    var i, r, g, p, step;
+    for (i = 0; i < recs.length; i++) {
+      r = recs[i]; g = at(layer, path); step = r.m;
+      if (!r.k) {
+        if (g.matchName === "ADBE Text Animator Properties") { try { g.addProperty(r.m); } catch (e) {} }
+        st.todo.push({ path: path.concat([step]), r: r });
+        continue;
+      }
+      if (g.propertyType === PropertyType.INDEXED_GROUP) {
+        if (!g.canAddProperty(r.m)) { st.lost++; continue; }
+        p = g.addProperty(r.m); step = p.propertyIndex;
+        try { if (r.n && p.name !== r.n) p.name = r.n; } catch (e2) {}
+        if (r.off) st.off.push(path.concat([step]));
+      }
+      build(layer, path.concat([step]), r.k, st);
+    }
+  }
+  function easeIn(a, f) {
+    var out = [], i;
+    for (i = 0; i < a.length; i++) out.push(new KeyframeEase(a[i][0] * (f instanceof Array ? f[i] === undefined ? 1 : f[i] : f), Math.min(100, Math.max(0.1, a[i][1]))));
+    return out;
+  }
+  function writeProp(p, r, shift) {
+    var K = KeyframeInterpolationType, T = { L: K.LINEAR, B: K.BEZIER, H: K.HOLD }, i, j, k, v, f = 1, base = null;
+    if (!r.keys) { if (r.v !== undefined) p.setValue(r.v); return; }
+    if (r.rest !== undefined) base = list(p.value);
+    function moved(v) {
+      if (base === null) return v;
+      var one = !(v instanceof Array), a = one ? [v] : v, b = one ? [base] : base, z = one ? [r.rest] : r.rest, o = [];
+      for (j = 0; j < a.length; j++) {
+        if (b[j] === undefined) o.push(a[j]);
+        else if (/Scale/.test(r.m)) o.push(z[j] ? a[j] * b[j] / z[j] : a[j]);
+        else o.push(a[j] - z[j] + b[j]);
+      }
+      return one ? o[0] : o;
+    }
+    if (base && /Scale/.test(r.m)) { f = []; for (j = 0; j < base.length; j++) f.push(r.rest[j] ? Math.abs(base[j] / r.rest[j]) : 1); }
+    while (p.numKeys) p.removeKey(1);
+    for (i = 0; i < r.keys.length; i++) p.setValueAtTime(r.keys[i].t + shift, moved(r.keys[i].v));
+    for (i = 0; i < r.keys.length; i++) {
+      k = r.keys[i];
+      if (k.si) { try { p.setSpatialTangentsAtKey(i + 1, k.si, k.so); } catch (e) {} }
+      if (k.ei) { try { p.setTemporalEaseAtKey(i + 1, easeIn(k.ei, f), easeIn(k.eo, f)); } catch (e2) {} }
+      p.setInterpolationTypeAtKey(i + 1, T[k.a], T[k.b]);
+    }
+  }
+  function writeLayer(c, l, d) {
+    var st = { lost: 0, todo: [], off: [] }, shift = Math.max(c.time, l.inPoint) - d.first, T = "ADBE Transform Group", i, pass, left, p;
+    if (d.threeD) l.threeDLayer = true;
+    if (d.perChar) { try { l.threeDPerChar = true; } catch (e) {} }
+    if (d.blur) { l.motionBlur = true; c.motionBlur = true; }
+    if (d.split) at(l, [T, "ADBE Position"]).dimensionsSeparated = true;
+    build(l, ["ADBE Effect Parade"], d.effects, st);
+    build(l, ["ADBE Text Properties", "ADBE Text More Options"], d.options, st);
+    build(l, ["ADBE Text Properties", "ADBE Text Animators"], d.animators, st);
+    build(l, [T], d.transform, st);
+    var all = st.todo;
+    // some values can be set only after another one (a selector in Index units), so failures get a second try
+    for (pass = 0; pass < 2; pass++) {
+      left = [];
+      for (i = 0; i < st.todo.length; i++) { try { writeProp(at(l, st.todo[i].path), st.todo[i].r, shift); } catch (e3) { left.push(st.todo[i]); } }
+      st.todo = left;
+    }
+    st.lost += left.length;
+    function express(p, x) { try { p.expression = x; if (p.expressionError) st.lost++; } catch (e4) { st.lost++; } }
+    for (i = 0; i < all.length; i++) if (all[i].r.x) { p = null; try { p = at(l, all[i].path); } catch (e5) {} if (p) express(p, all[i].r.x); else st.lost++; }
+    if (d.source) express(at(l, ["ADBE Text Properties", "ADBE Text Document"]), d.source);
+    for (i = 0; i < st.off.length; i++) { try { at(l, st.off[i]).enabled = false; } catch (e6) {} }
+    return st.lost;
+  }
+  function textLayers(c) {
+    var ls = selLayers(c), a = [], i;
+    for (i = 0; i < ls.length; i++) if (isText(ls[i])) a.push(ls[i]);
+    if (!a.length) throw new Error("Select a text layer.");
+    return a;
+  }
+  F.applyText = function (d) {
+    var c = comp(), ls = textLayers(c);
+    return undo("text animation", function () {
+      var i, lost = 0;
+      for (i = 0; i < ls.length; i++) lost += writeLayer(c, ls[i], d);
+      return "Animation added." + (lost ? " " + lost + " part(s) could not be restored." : "");
+    });
+  };
+  F.applyPreset = function (p) {
+    var c = comp(), ls = textLayers(c), file = new File(esc(p.path));
+    if (!file.exists) throw new Error("File not found.");
+    return undo("preset", function () {
+      var i, j, doc, words;
+      for (i = 0; i < ls.length; i++) {
+        // After Effects puts a preset on everything that is selected
+        for (j = 1; j <= c.numLayers; j++) if (c.layer(j).selected) c.layer(j).selected = false;
+        ls[i].selected = true;
+        doc = ls[i].property("ADBE Text Properties").property("ADBE Text Document");
+        words = doc.numKeys ? null : doc.value.text;
+        ls[i].applyPreset(file);
+        // some presets bring their own words
+        doc = ls[i].property("ADBE Text Properties").property("ADBE Text Document");
+        if (words !== null && !doc.numKeys && doc.value.text !== words) { var v = doc.value; v.text = words; doc.setValue(v); }
+      }
+      for (i = 0; i < ls.length; i++) ls[i].selected = true;
+      return "Preset added.";
+    });
+  };
+
+  // ---------- Downloaded template projects ----------
+  var target = 0; // the comp that was open before the template came in: importing moves the focus to the project panel
+  F.openPack = function (p) {
+    var file = new File(esc(p.path)), tag = "qichu_edit pack: " + file.fsName, folder = null, i, active = app.project.activeItem;
+    if (!file.exists) throw new Error("File not found.");
+    if (active && active instanceof CompItem) target = active.id;
+    for (i = 1; i <= app.project.numItems; i++) if (app.project.item(i) instanceof FolderItem && app.project.item(i).comment === tag) folder = app.project.item(i);
+    if (!folder) undo("open template", function () {
+      app.beginSuppressDialogs();
+      try { folder = app.project.importFile(new ImportOptions(file)); } finally { app.endSuppressDialogs(false); }
+      if (folder instanceof FolderItem) folder.comment = tag;
+    });
+    var comps = [], seen = {}, out = [], main = [];
+    function walk(f) {
+      var i, it;
+      for (i = 1; i <= f.numItems; i++) { it = f.item(i); if (it instanceof CompItem) comps.push(it); else if (it instanceof FolderItem) walk(it); }
+    }
+    function hasText(c) {
+      var key = "c" + c.id, i, l;
+      if (seen.hasOwnProperty(key)) return seen[key];
+      seen[key] = false;
+      for (i = 1; i <= c.numLayers && !seen[key]; i++) {
+        l = c.layer(i);
+        if (isText(l) || l.source && l.source instanceof CompItem && hasText(l.source)) seen[key] = true;
+      }
+      return seen[key];
+    }
+    if (folder instanceof FolderItem) walk(folder);
+    for (i = 0; i < comps.length; i++) {
+      if (!hasText(comps[i])) continue;
+      var r = { id: comps[i].id, name: comps[i].name, dur: comps[i].duration };
+      out.push(r);
+      if (!comps[i].usedIn.length) main.push(r);
+    }
+    var back = target && itemById(target);
+    if (back) back.openInViewer();
+    if (!out.length) throw new Error("No comps with text in this project.");
+    // a pack often has one demo comp that holds all the titles: then the titles inside it are what is wanted
+    return { main: main, all: out };
+  };
+  F.usePack = function (p) {
+    var it = itemById(p.id), c = app.project.activeItem;
+    if (!it || !(it instanceof CompItem)) throw new Error("This comp is no longer in the project. Open the pack again.");
+    if (p.open) { it.openInViewer(); return "Opened. Select its text layer and press Save layer, or press Save comp."; }
+    if (!(c && c instanceof CompItem) || c.id === it.id) c = target ? itemById(target) : null;
+    if (!c || c.id === it.id) throw new Error("Open your composition first.");
+    return undo("add title", function () {
+      var l = c.layers.add(it);
+      l.startTime = c.time;
+      c.openInViewer();
+      return "Added. Double-click the new layer to change the words.";
     });
   };
 
@@ -444,6 +745,12 @@ var QichuEditHost = (function () {
   }
   // AvazHub was the name of this panel before 2.3
   var OUR_BOUNCE = /^\/\/ (qichu_edit|AvazHub) bounce/;
+  var WAVES = {
+    spring: "Math.sin(freq * t * 2 * Math.PI) / Math.exp(decay * t)",
+    drop: "-Math.abs(Math.sin(freq * t * Math.PI)) / Math.exp(decay * t)",
+    once: "freq * 2 * Math.PI * t / Math.exp(decay * t)",
+    shake: "(0.6 * Math.sin(freq * t * 2 * Math.PI) + 0.4 * Math.sin(freq * t * 5.4 * Math.PI)) / Math.exp(decay * t)"
+  };
   F.bounce = function (p) {
     var n = 0, kept = 0;
     return undo("bounce", function () {
@@ -458,7 +765,8 @@ var QichuEditHost = (function () {
           "if (n > 1) {\n" +
           "  var t = time - key(n).time;\n" +
           "  var v = velocityAtTime(key(n).time - thisComp.frameDuration / 10);\n" +
-          "  value + v * amp * Math.sin(freq * t * 2 * Math.PI) / Math.exp(decay * t);\n" +
+          "  var w = " + (WAVES.hasOwnProperty(p.kind) ? WAVES[p.kind] : WAVES.spring) + ";\n" +
+          "  value + v * amp * w;\n" +
           "} else value;";
         n++;
       });
