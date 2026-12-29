@@ -776,7 +776,7 @@ function speedCard(name, e, pick, apply) {
   return c;
 }
 function flow(view) {
-  const S = 160, P = 60, cv = el("canvas", { width: S + P * 2, height: S + P * 2 }), g = cv.getContext("2d");
+  const S = 128, P = 76, cv = el("canvas", { width: S + P * 2, height: S + P * 2 }), g = cv.getContext("2d");
   const xy = (x, y) => [P + x * S, P + (1 - y) * S];
   const text = el("div", { className: "hint" }), cards = [];
   let drag = -1;
@@ -806,7 +806,7 @@ function flow(view) {
     if (drag < 0) return;
     const r = cv.getBoundingClientRect(), k = cv.width / r.width, c = points(ease.c).slice();
     c[drag] = Math.min(1, Math.max(0, ((e.clientX - r.left) * k - P) / S));
-    c[drag + 1] = Math.min(1.6, Math.max(-0.6, 1 - ((e.clientY - r.top) * k - P) / S));
+    c[drag + 1] = Math.min(1.56, Math.max(-0.56, 1 - ((e.clientY - r.top) * k - P) / S));
     ease = { c, c2: null, back: false }; mark(null); draw();
   };
   cv.onpointerdown = e => {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.qichuedit" ExtensionBundleVersion="2.7.0" ExtensionBundleName="qichu_edit">
-  <ExtensionList><Extension Id="com.qichuedit.panel" Version="2.7.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.qichuedit" ExtensionBundleVersion="1.0.0" ExtensionBundleName="Qichu Edit">
+  <ExtensionList><Extension Id="com.qichuedit.panel" Version="1.0.0"/></ExtensionList>
   <ExecutionEnvironment>
     <HostList>
       <Host Name="AEFT" Version="[22.0,99.9]"/>
@@ -25,7 +25,7 @@
         <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
         <UI>
           <Type>Panel</Type>
-          <Menu>qichu_edit</Menu>
+          <Menu>Qichu Edit</Menu>
           <Geometry>
             <Size><Height>620</Height><Width>380</Width></Size>
             <MinSize><Height>300</Height><Width>260</Width></MinSize>

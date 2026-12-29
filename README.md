@@ -1,12 +1,12 @@
 <img src="docs/logo.png" alt="qichu logo" width="160">
 
-# qichu_edit
+# Qichu Edit
 
 One free panel with everyday motion design tools for **After Effects** and **Premiere Pro** on Windows.
 
 [O'zbekcha](README.uz.md)
 
-![qichu_edit panel: SFX, Text, Bounce and Backgrounds](docs/panel.png)
+![Qichu Edit panel: SFX, Text, Bounce and Flow](docs/panel.png)
 
 ## What is inside
 
@@ -22,25 +22,25 @@ One free panel with everyday motion design tools for **After Effects** and **Pre
 
 ## Install
 
-1. Download `qichu_edit-Setup-x.x.x.exe` from **Releases**.
+1. Download `Qichu-Edit-x.x-Setup.exe` from **Releases**.
 2. Close After Effects and Premiere Pro.
 3. Run the file and confirm the administrator prompt. The installer has no code signing certificate, so Windows may show a blue warning: **More info → Run anyway**.
-4. Open the app and choose **Window → Extensions → qichu_edit**.
+4. Open the app and choose **Window → Extensions → Qichu Edit**.
 
-To uninstall: Windows Settings → Apps → qichu_edit. Saved comps and favourites stay in `%APPDATA%\qichu_edit`.
+To uninstall: Windows Settings → Apps → Qichu Edit. Saved comps and favourites stay in `%APPDATA%\qichu_edit`.
 
 ## Good to know
 
 - **Unsigned panel.** The installer turns on Adobe's `PlayerDebugMode` setting for the Windows accounts signed in at that moment. Adobe apps then load any unsigned panel, not only this one, and the setting stays on after uninstalling. To turn it off, delete the `PlayerDebugMode` value under `HKEY_CURRENT_USER\Software\Adobe\CSXS.11` to `CSXS.16`.
 - **Comps → Save open comp** saves, closes and reopens your project, which clears its undo history.
 - **Privacy.** The panel makes no network requests; the Envato button only opens your browser. It reads the folders and files you add and writes only to your projects and `%APPDATA%\qichu_edit`.
-- **Future.** qichu_edit is a CEP panel. Adobe plans to turn CEP off by default in After Effects in December 2028 and remove it from December 2029.
+- **Future.** Qichu Edit is a CEP panel. Adobe plans to turn CEP off by default in After Effects in December 2028 and remove it from December 2029.
 
 ## What has been tested
 
 | | Status |
 |---|---|
-| After Effects 2022 (22.6), 2025 (25.6) | The self-test in `tests/after-effects-selftest.jsx` passed in 2.6.0, and the panel itself was used by hand. The new Flow curves of 2.7.0 are covered by automated tests only |
+| After Effects 2022 (22.6), 2025 (25.6) | The self-test in `tests/after-effects-selftest.jsx` passed shortly before 1.0, and the panel itself was used by hand. The one-click sounds and the newest Flow curves came after that and are covered by automated tests only |
 | Premiere Pro 2022 (22.6) | Tried by hand: sounds, volume, fades and effects |
 | Panel interface | Automated tests in Chromium 89 |
 | Installer | Installed and opened on one Windows computer |
@@ -68,7 +68,7 @@ makensis -INPUTCHARSET UTF8 installer/setup.nsi
 | `tests` | Automated tests, and a self-test to run inside After Effects |
 | `tools` | Script that renders the background video |
 
-Pushing a tag such as `v2.6.0` builds the installer and publishes it as a release.
+Pushing a tag such as `v1.0` builds the installer and publishes it as a release.
 
 ## License
 

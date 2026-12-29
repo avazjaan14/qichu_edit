@@ -1,10 +1,10 @@
 <img src="docs/logo.png" alt="qichu logo" width="160">
 
-# qichu_edit
+# Qichu Edit
 
 Windows'dagi **After Effects** va **Premiere Pro** uchun bepul panel: kundalik motion dizayn asboblari bitta joyda.
 
-![qichu_edit paneli](docs/panel.png)
+![Qichu Edit paneli](docs/panel.png)
 
 ## Ichida nima bor
 
@@ -15,16 +15,16 @@ Windows'dagi **After Effects** va **Premiere Pro** uchun bepul panel: kundalik m
 
 ## O'rnatish
 
-1. **Releases** bo'limidan `qichu_edit-Setup-x.x.x.exe` ni yukla.
+1. **Releases** bo'limidan `Qichu-Edit-x.x-Setup.exe` ni yukla.
 2. After Effects va Premiere Pro'ni yop.
 3. Faylni ochib, admin ruxsatini tasdiqla. Ko'k ogohlantirish chiqsa: **More info → Run anyway**. Sababi: `.exe` da raqamli imzo yo'q.
-4. Dasturda **Window → Extensions → qichu_edit** ni och.
+4. Dasturda **Window → Extensions → Qichu Edit** ni och.
 
-O'chirish: Windows sozlamalari → Ilovalar → qichu_edit.
+O'chirish: Windows sozlamalari → Ilovalar → Qichu Edit.
 
 ## Bilib qo'y
 
-- O'rnatuvchi Adobe'ning `PlayerDebugMode` sozlamasini yoqadi. Shundan keyin Adobe dasturlari istalgan imzosiz panelni ochadi, sozlama qichu_edit o'chirilganda ham yoqilgan qoladi. Qanday o'chirish [README.md](README.md) da yozilgan.
+- O'rnatuvchi Adobe'ning `PlayerDebugMode` sozlamasini yoqadi. Shundan keyin Adobe dasturlari istalgan imzosiz panelni ochadi, sozlama Qichu Edit o'chirilganda ham yoqilgan qoladi. Qanday o'chirish [README.md](README.md) da yozilgan.
 - **Save open comp** loyihani saqlab, yopib, qayta ochadi, Undo tarixi tozalanadi.
 - Panel internetga ulanmaydi, **Envato** tugmasi faqat brauzerni ochadi.
 

@@ -22,7 +22,7 @@ jobs:
       - run: makensis -INPUTCHARSET UTF8 installer/setup.nsi
       - uses: actions/upload-artifact@v4
         with:
-          name: qichu_edit-Setup
+          name: Qichu-Edit-Setup
           path: dist/*.exe
 
   release:
@@ -34,11 +34,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: qichu_edit-Setup
+          name: Qichu-Edit-Setup
       # Works for a pushed tag and for a release opened on the GitHub site
       - run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" ||
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "qichu_edit $GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Qichu Edit ${GITHUB_REF_NAME#v}" --generate-notes
           gh release upload "$GITHUB_REF_NAME" *.exe --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
