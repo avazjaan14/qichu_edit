@@ -28,3 +28,11 @@ const h=load({app:{project:{activeItem:new CompItem()},beginUndoGroup(){},endUnd
 for(const kind of ["spring","drop","once","shake","toString"]){pr.expression="";const r=JSON.parse(h.run("bounce",{amp:.07,freq:3,decay:5,kind}));A(r.ok,r.error);
 const at=t=>new Function("time","value","numKeys","nearestKey","key","velocityAtTime","thisComp","return eval("+JSON.stringify(pr.expression)+")")(t,100,2,()=>({index:2}),()=>({time:1}),()=>500,{frameDuration:.04});
 near(at(1),100);A(Math.abs(at(1.08)-100)>1,kind);near(at(6),100);for(let t=1;t<6;t+=.01)A(isFinite(at(t)));if(kind==="drop")A(at(1.1)<100&&at(1.4)<=100)}console.log("Bounce ok");}
+
+// Flow: pairs take turns, hold and linear only change the interpolation
+{const L=1,B=2,HO=3,mk=()=>{const k=[0,50,100].map((v,i)=>({t:i,v,a:L,b:L}));return {k,propertyType:1,propertyValueType:2,selectedKeys:[1,2,3],keyTime:i=>k[i-1].t,keyValue:i=>k[i-1].v,keyInTemporalEase:i=>[k[i-1].ei],keyOutTemporalEase:i=>[k[i-1].eo],setTemporalEaseAtKey(i,x,y){k[i-1].ei=x[0];k[i-1].eo=y[0]},setTemporalAutoBezierAtKey(){},setTemporalContinuousAtKey(){},keyInInterpolationType:i=>k[i-1].a,keyOutInterpolationType:i=>k[i-1].b,setInterpolationTypeAtKey(i,x,y){k[i-1].a=x;k[i-1].b=y}}};
+const go=p=>{const pr=mk();class CompItem{constructor(){this.selectedLayers=[{selectedProperties:[pr]}]}}class KeyframeEase{constructor(s,i){A(i>=.1&&i<=100&&isFinite(s));this.speed=s;this.influence=i}}
+const h=load({app:{project:{activeItem:new CompItem()},beginUndoGroup(){},endUndoGroup(){}},CompItem,KeyframeEase,PropertyType:{PROPERTY:1},PropertyValueType:{OneD:2},KeyframeInterpolationType:{LINEAR:L,BEZIER:B,HOLD:HO}});const r=JSON.parse(h.run("flow",p));A(r.ok,r.error);A(/^2 seg/.test(r.data));return pr.k};
+let k=go({c:[.2,0,.6,1],c2:[.4,0,.9,.5],kind:""});near(k[0].eo.influence,20);near(k[1].ei.influence,40);near(k[1].eo.influence,40);near(k[2].ei.influence,10);near(k[2].ei.speed,250);
+k=go({c:[.2,0,.6,1],c2:null});near(k[1].eo.influence,20);A.deepEqual(k.map(x=>[x.a,x.b]),[[L,B],[B,B],[B,L]]);
+A.deepEqual(go({c:[0,0,1,1],kind:"hold"}).map(x=>[x.a,x.b]),[[L,HO],[L,HO],[L,L]]);A.deepEqual(go({c:[0,0,1,1],kind:"linear"}).map(x=>[x.a,x.b]),[[L,L],[L,L],[L,L]]);go({c:[1,0,0,1]});console.log("Flow ok");}

@@ -776,7 +776,9 @@ var QichuEditHost = (function () {
   }
   F.flow = function (p) {
     // a handle exactly on the edge has infinite speed; 1% is visually the same and keeps the shape
-    var x1 = Math.max(0.01, p.c[0]), y1 = p.c[1], x2 = Math.min(0.99, p.c[2]), y2 = p.c[3], n = 0, clamped = false;
+    var x1, y1, x2, y2, n = 0, clamped = false, K = KeyframeInterpolationType;
+    function use(c) { x1 = Math.max(0.01, c[0]); y1 = c[1]; x2 = Math.min(0.99, c[2]); y2 = c[3]; }
+    use(p.c);
     return undo("flow", function () {
       eachSelectedProp(function (pr) {
         var isPath = pr.propertyValueType === PropertyValueType.SHAPE;
@@ -789,6 +791,14 @@ var QichuEditHost = (function () {
         for (i = 0; i < keys.length - 1; i++) {
           var a = keys[i], b = keys[i + 1];
           if (b !== a + 1) continue;
+          if (p.kind === "hold" || p.kind === "linear") {
+            if (spatial) { if (pr.keyRoving(a)) pr.setRovingAtKey(a, false); if (pr.keyRoving(b)) pr.setRovingAtKey(b, false); }
+            pr.setInterpolationTypeAtKey(a, pr.keyInInterpolationType(a), p.kind === "hold" ? K.HOLD : K.LINEAR);
+            if (p.kind === "linear") pr.setInterpolationTypeAtKey(b, K.LINEAR, pr.keyOutInterpolationType(b));
+            n++;
+            continue;
+          }
+          if (p.c2) use(i % 2 ? p.c2 : p.c); // a pair of curves takes turns
           var dt = pr.keyTime(b) - pr.keyTime(a);
           var va = pr.keyValue(a), vb = pr.keyValue(b);
           var dims = pr.keyOutTemporalEase(a).length, newOut = [], newIn = [];

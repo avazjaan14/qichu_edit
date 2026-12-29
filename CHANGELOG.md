@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.7.0
+- Flow: 35 curves in five groups, shown as speed graphs. Two-part curves for three keyframes, Hold and Linear
+
 ## 2.6.1
 - Music and SFX: one click on a card adds the sound, no separate button
 

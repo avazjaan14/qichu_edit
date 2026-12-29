@@ -18,7 +18,7 @@ One free panel with everyday motion design tools for **After Effects** and **Pre
 | Text | 28 text animations, your own saved ones, the presets of After Effects, and imported .zip, .ffx and .aep packs | ✓ | |
 | Glass | Blurred glass card that follows its layer | ✓ | |
 | Backgrounds | 16 gradients, animated or static | ✓ | |
-| Bounce, Flow | Springy motion and easing curves for selected keyframes | ✓ | |
+| Bounce, Flow | 23 springy motions and 35 easing curves for selected keyframes | ✓ | |
 
 ## Install
 
@@ -40,7 +40,7 @@ To uninstall: Windows Settings → Apps → qichu_edit. Saved comps and favourit
 
 | | Status |
 |---|---|
-| After Effects 2022 (22.6), 2025 (25.6) | The self-test in `tests/after-effects-selftest.jsx` passes, and the panel itself was used by hand |
+| After Effects 2022 (22.6), 2025 (25.6) | The self-test in `tests/after-effects-selftest.jsx` passed in 2.6.0, and the panel itself was used by hand. The new Flow curves of 2.7.0 are covered by automated tests only |
 | Premiere Pro 2022 (22.6) | Tried by hand: sounds, volume, fades and effects |
 | Panel interface | Automated tests in Chromium 89 |
 | Installer | Installed and opened on one Windows computer |

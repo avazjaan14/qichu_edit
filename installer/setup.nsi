@@ -1,7 +1,7 @@
 ; Build: makensis -INPUTCHARSET UTF8 installer/setup.nsi   (the result goes to dist/)
 Unicode true
 !include "MUI2.nsh"
-!define VERSION "2.6.1"
+!define VERSION "2.7.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\qichu_edit"
 Name "qichu_edit"
 OutFile "..\dist\qichu_edit-Setup-${VERSION}.exe"

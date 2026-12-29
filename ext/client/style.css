@@ -144,3 +144,9 @@ button:focus,input:focus{outline:none}
 /* bounce groups */
 .group{display:grid;grid-template-columns:4.6rem minmax(0,1fr);gap:.4rem;align-items:start}.group>span{color:var(--dim);font-size:.85rem;padding-top:.5rem}.group .row{margin-bottom:.4rem}
 .row button.main{flex:1;width:auto;margin-top:0;padding:.6rem}
+/* flow library */
+.head{margin:.9rem 0 .4rem;font-weight:600;color:#e3d2ff}
+.grid.curves{grid-template-columns:repeat(auto-fill,minmax(min(6.4rem,100%),1fr));gap:.5rem}
+.card.curve{padding:.45rem}.card.curve canvas{width:100%;height:auto;margin:0 0 .3rem;border:0;border-radius:.5rem;background:rgba(6,2,18,.55)}
+.card.curve b{font-size:.78rem;text-align:center}
+.card.chosen{box-shadow:0 0 0 2px #d04be0}

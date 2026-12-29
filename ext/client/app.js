@@ -722,53 +722,110 @@ function bounce(view) {
 }
 
 // ---------- Flow ----------
-let curve = [0.25, 0.1, 0.25, 1];
-const CURVES = [["Ease", [.25, .1, .25, 1]], ["Ease In", [.55, 0, 1, .45]], ["Ease Out", [0, .55, .45, 1]], ["In Out", [.65, 0, .35, 1]],
-  ["Strong Out", [.16, 1, .3, 1]], ["Strong InOut", [.87, 0, .13, 1]], ["Overshoot", [.34, 1.56, .64, 1]], ["Anticipate", [.36, -.4, .66, 1]], ["Cinematic", [.7, 0, .15, 1]]];
+// name, curve, second curve for every other segment (pairs), true when the second segment goes back
+const CURVES = [
+  ["Speed graphs", [["Hold", "hold"], ["Linear", "linear"], ["Easy Ease", [.333, 0, .667, 1]], ["Easy Ease In", [.167, .167, .667, 1]], ["Easy Ease Out", [.333, 0, .833, .833]],
+    ["There & back", [.36, 0, .17, 1], [.83, 0, .64, 1], true], ["Fast slow fast", [.02, .45, .3, .98], [.7, .02, .98, .55]], ["Late snap", [.95, 0, .78, 1]],
+    ["Fast start", [.02, .45, .3, 1]], ["Whip", [1, 0, 0, 1]], ["Throw & return", [.95, .02, .8, .92], [.2, .08, .05, .98], true], ["Snap & drift", [.08, 0, .2, 1], [.31, 0, .72, 1]]]],
+  ["Smooth", [["Ease", [.25, .1, .25, 1]], ["Ease In", [.55, 0, 1, .45]], ["Ease Out", [0, .55, .45, 1]], ["In Out", [.65, 0, .35, 1]], ["Quint Out", [.23, 1, .32, 1]], ["Quint InOut", [.83, 0, .17, 1]], ["Cinematic", [.7, 0, .15, 1]]]],
+  ["Snappy", [["Strong Out", [.16, 1, .3, 1]], ["Strong InOut", [.87, 0, .13, 1]], ["Expo Out", [.19, 1, .22, 1]], ["Expo In", [.95, .05, .795, .035]], ["Circ Out", [.075, .82, .165, 1]], ["Circ InOut", [.785, .135, .15, .86]]]],
+  ["App style", [["Material", [.4, 0, .2, 1]], ["Material 3", [.2, 0, 0, 1]], ["M3 Enter", [.05, .7, .1, 1]], ["M3 Exit", [.3, 0, .8, .15]], ["Sheet", [.32, .72, 0, 1]]]],
+  ["Overshoot", [["Overshoot", [.34, 1.56, .64, 1]], ["Back Out", [.175, .885, .32, 1.275]], ["Back In", [.6, -.28, .735, .045]], ["Back InOut", [.68, -.55, .265, 1.55]], ["Anticipate", [.36, -.4, .66, 1]]]]
+];
+// curve: four numbers, "hold" or "linear"
+let ease = { c: [0.25, 0.1, 0.25, 1], c2: null, back: false };
+const LINE = [1 / 3, 1 / 3, 2 / 3, 2 / 3];
+const points = c => Array.isArray(c) ? c : LINE;
+const bez = (p, q, u) => 3 * (1 - u) * (1 - u) * u * p + 3 * (1 - u) * u * u * q + u * u * u;
+function valueAt(c, time) {
+  if (c === "hold") return time < 1 ? 0 : 1;
+  const [a, b, x, d] = points(c);
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; bez(a, x, m) < time ? (lo = m) : (hi = m); }
+  return bez(b, d, lo);
+}
+// the speed graph as After Effects shows it: [time, speed]
+function speeds(c) {
+  if (c === "hold") return [[0, 0], [1, 0]];
+  const [a, b, x, d] = points(c).map((v, i) => i === 0 ? Math.max(.01, v) : i === 2 ? Math.min(.99, v) : v), slope = (p, q, u) => 3 * (1 - u) * (1 - u) * p + 6 * (1 - u) * u * (q - p) + 3 * u * u * (1 - q);
+  return Array.from({ length: 81 }, (_, i) => { const u = i / 80; return [bez(a, x, u), slope(b, d, u) / Math.max(1e-4, slope(a, x, u))]; });
+}
+// where the moving dot is at "time" 0..1 of the whole preview
+function dotAt(e, time) {
+  if (!e.c2) return valueAt(e.c, time);
+  const first = time < .5, v = valueAt(first ? e.c : e.c2, first ? time * 2 : time * 2 - 1);
+  return e.back ? (first ? v : 1 - v) : first ? v / 2 : .5 + v / 2;
+}
+const clock = t => Math.min(1, Math.max(0, t % 1.7 - 0.2) / 1.1);
+function speedCard(name, e, pick, apply) {
+  const W = 120, H = 62, cv = el("canvas", { width: W, height: H + 14 }), g = cv.getContext("2d");
+  const parts = e.c2 ? [speeds(e.c), speeds(e.c2).map(([x, y]) => [x, e.back ? -y : y])] : [speeds(e.c)];
+  const top = Math.min(7, Math.max(1.6, ...parts.flat().map(p => p[1]))), low = Math.max(-7, Math.min(0, ...parts.flat().map(p => p[1])));
+  const y = v => 4 + (H - 8) * (1 - (Math.max(low, Math.min(top, v)) - low) / (top - low));
+  const draw = t => {
+    g.clearRect(0, 0, W, H + 14);
+    g.strokeStyle = "rgba(190,150,255,.28)"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y(0)); g.lineTo(W, y(0)); if (e.c2) { g.moveTo(W / 2, 0); g.lineTo(W / 2, H); } g.stroke();
+    g.strokeStyle = ink(g, W); g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath();
+    parts.forEach((p, k) => p.forEach(([x, v], i) => { const px = (k + x) * W / parts.length; k || i ? g.lineTo(px, y(v)) : g.moveTo(px, y(v)); }));
+    g.stroke();
+    g.fillStyle = t >= 0 ? "#ff7ac0" : "rgba(255,255,255,.35)"; g.beginPath(); g.arc(14 + (t >= 0 ? dotAt(e, clock(t)) : 0) * (W - 28), H + 7, 4.5, 0, 7); g.fill();
+  };
+  const c = el("div", { className: "card curve", title: name + ": click to choose, double-click to apply", onclick: () => pick(c), ondblclick: apply }, cv, el("b", { textContent: name }));
+  onHover(c, draw, () => draw());
+  draw();
+  return c;
+}
 function flow(view) {
   const S = 160, P = 60, cv = el("canvas", { width: S + P * 2, height: S + P * 2 }), g = cv.getContext("2d");
   const xy = (x, y) => [P + x * S, P + (1 - y) * S];
-  const text = el("div", { className: "hint" });
+  const text = el("div", { className: "hint" }), cards = [];
   let drag = -1;
   // t: seconds of the hover preview: a dot on the curve and one that moves with this easing below it
-  const draw = (t, shown = curve) => {
-    const [a, b, c, d] = shown, p0 = xy(0, 0), p1 = xy(a, b), p2 = xy(c, d), p3 = xy(1, 1);
+  const draw = (t, e = ease) => {
+    const [a, b, c, d] = points(e.c), p0 = xy(0, 0), p1 = xy(a, b), p2 = xy(c, d), p3 = xy(1, 1);
+    const line = (q, style, w) => {
+      g.strokeStyle = style; g.lineWidth = w; g.beginPath(); g.moveTo(...p0);
+      if (q === "hold") { g.lineTo(...xy(1, 0)); g.lineTo(...p3); } else { const [k, l, m, n] = points(q); g.bezierCurveTo(...xy(k, l), ...xy(m, n), ...p3); }
+      g.stroke();
+    };
     g.clearRect(0, 0, cv.width, cv.height);
     g.strokeStyle = "rgba(190,150,255,.25)"; g.lineWidth = 1; g.strokeRect(P, P, S, S);
-    g.strokeStyle = "#8d93a8"; g.beginPath(); g.moveTo(...p0); g.lineTo(...p1); g.moveTo(...p3); g.lineTo(...p2); g.stroke();
-    g.strokeStyle = ink(g, cv.width); g.lineWidth = 3.5; g.beginPath(); g.moveTo(...p0); g.bezierCurveTo(...p1, ...p2, ...p3); g.stroke();
-    g.fillStyle = "#fff"; [p1, p2].forEach(p => { g.beginPath(); g.arc(p[0], p[1], 6, 0, 7); g.fill(); });
+    if (e.c2) line(e.c2, "rgba(255,255,255,.4)", 2);
+    if (Array.isArray(e.c)) { g.strokeStyle = "#8d93a8"; g.lineWidth = 1; g.beginPath(); g.moveTo(...p0); g.lineTo(...p1); g.moveTo(...p3); g.lineTo(...p2); g.stroke(); }
+    line(e.c, ink(g, cv.width), 3.5);
+    if (Array.isArray(e.c)) { g.fillStyle = "#fff"; [p1, p2].forEach(p => { g.beginPath(); g.arc(p[0], p[1], 6, 0, 7); g.fill(); }); }
     if (t >= 0) {
-      const time = Math.min(1, Math.max(0, t % 1.7 - 0.2) / 1.1), bez = (p, q, u) => 3 * (1 - u) * (1 - u) * u * p + 3 * (1 - u) * u * u * q + u * u * u;
-      let lo = 0, hi = 1;
-      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; bez(a, c, m) < time ? (lo = m) : (hi = m); }
-      const v = bez(b, d, lo), spot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-      g.fillStyle = "#ff7ac0"; spot(...xy(time, v), 7); spot(P + v * S, P + S + 38, 9);
+      const time = clock(t), spot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      g.fillStyle = "#ff7ac0"; if (!e.c2) spot(...xy(time, valueAt(e.c, time)), 7); spot(P + dotAt(e, time) * S, P + S + 38, 9);
     }
-    text.textContent = "cubic-bezier(" + shown.map(v => +v.toFixed(2)).join(", ") + ")";
+    const show4 = q => Array.isArray(q) ? q.map(v => +v.toFixed(2)).join(", ") : q;
+    text.textContent = e.c2 ? "1st: " + show4(e.c) + "   2nd: " + show4(e.c2) : Array.isArray(e.c) ? "cubic-bezier(" + show4(e.c) + ")" : show4(e.c);
   };
+  const mark = on => cards.forEach(x => x.classList.toggle("chosen", x === on));
   const move = e => {
     if (drag < 0) return;
-    const r = cv.getBoundingClientRect();
-    const k = cv.width / r.width;
-    curve[drag] = Math.min(1, Math.max(0, ((e.clientX - r.left) * k - P) / S));
-    curve[drag + 1] = Math.min(1.35, Math.max(-0.35, 1 - ((e.clientY - r.top) * k - P) / S));
-    draw();
+    const r = cv.getBoundingClientRect(), k = cv.width / r.width, c = points(ease.c).slice();
+    c[drag] = Math.min(1, Math.max(0, ((e.clientX - r.left) * k - P) / S));
+    c[drag + 1] = Math.min(1.6, Math.max(-0.6, 1 - ((e.clientY - r.top) * k - P) / S));
+    ease = { c, c2: null, back: false }; mark(null); draw();
   };
   cv.onpointerdown = e => {
-    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.width / r.width;
-    const dist = i => Math.hypot(...xy(curve[i], curve[i + 1]).map((v, k) => v - [x, y][k]));
+    const c = points(ease.c), r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * cv.width / r.width, y = (e.clientY - r.top) * cv.width / r.width;
+    const dist = i => Math.hypot(...xy(c[i], c[i + 1]).map((v, k) => v - [x, y][k]));
     drag = dist(0) < dist(2) ? 0 : 2; cv.setPointerCapture(e.pointerId); move(e);
   };
   onHover(cv, t => draw(t), () => draw());
   cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = () => (drag = -1);
-  view.append(cv, text, row(CURVES.map(([n, c]) => {
-    const b = btn(n, () => { curve = c.slice(); draw(); });
-    onHover(b, t => draw(t, c), () => draw());
-    return b;
-  })),
-    el("div", { className: "hint", textContent: "Select at least 2 neighbouring keyframes in the timeline." }),
-    btn("Apply", () => run("flow", { c: curve }), "main"));
+  const apply = () => run("flow", { c: points(ease.c), c2: ease.c2, kind: Array.isArray(ease.c) ? "" : ease.c });
+  view.append(cv, text, btn("Apply", apply, "main"),
+    el("div", { className: "hint", textContent: "Select at least 2 neighbouring keyframes. Two-part curves need 3: the second part goes to every other pair of keys." }));
+  CURVES.forEach(([title, list]) => view.append(el("div", { className: "head", textContent: title }), el("div", { className: "grid curves" }, list.map(([n, c, c2, back]) => {
+    const e = { c, c2: c2 || null, back: !!back }, card = speedCard(n, e, x => { ease = e; mark(x); draw(); }, apply);
+    onHover(card, t => draw(t, e), () => draw());
+    if (JSON.stringify(e) === JSON.stringify(ease)) card.classList.add("chosen");
+    cards.push(card);
+    return card;
+  }))));
   draw();
 }
 

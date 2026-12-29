@@ -140,6 +140,11 @@
       f.setValueAtTime(0, [0, 0, 0, 1]); f.setValueAtTime(1, [1, 0.5, 0, 1]); desel(c); f.selected = true; f.setSelectedAtKey(1, true); f.setSelectedAtKey(2, true); call("flow", { c: CURVES.InOut });
       near(f.valueAtTime(0.25, true)[0], bez(CURVES.InOut, 0.25), 0.05, "color"); return "ok";
     });
+    T("flow pair, hold, linear", function () {
+      var c = newComp("Flow4"), p = keyed(c, "ADBE Opacity", 0, 50); p.setValueAtTime(2, 100); p.setSelectedAtKey(3, true);
+      call("flow", { c: CURVES.StrongOut, c2: CURVES.EaseIn, kind: "" }); near(p.valueAtTime(0.25, true) / 50, bez(CURVES.StrongOut, 0.25), 0.03, "first"); near((p.valueAtTime(1.25, true) - 50) / 50, bez(CURVES.EaseIn, 0.25), 0.03, "second");
+      call("flow", { c: CURVES.Ease, kind: "hold" }); near(p.valueAtTime(0.9, true), 0, 0.01, "hold"); call("flow", { c: CURVES.Ease, kind: "linear" }); near(p.valueAtTime(0.25, true), 12.5, 0.2, "linear");
+    });
     T("flow needs keys", function () { var c = newComp("F0"); c.layers.addSolid([1, 1, 1], "a", 9, 9, 1).selected = true; return mustFail("flow", { c: CURVES.Ease }, "neighbouring"); });
 
     function bounceTest(engine) {
